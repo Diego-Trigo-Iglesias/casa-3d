@@ -31,7 +31,7 @@ const MOODS: Record<TimeOfDay, Mood> = {
     lamps: 0,
     ambient: ["#f3f1ee", 0.42],
     probe: [1.9, 1.05],
-    exposure: 1.3,
+    exposure: 1.75,
   },
   night: {
     sky: ["#101a2e", 0.6],
