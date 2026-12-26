@@ -97,16 +97,29 @@ export const readLook = (image: ImageData, quad: Quad, boxes: Box[]) => {
     !boxes.some(({ xmin, ymin, xmax, ymax }) => x >= xmin && x <= xmax && y >= ymin && y <= ymax);
   const [topLeft, topRight, bottomRight, bottomLeft] = quad;
   const back = medianColor(image, (x, y) => isInside(quad, x, y) && isClear(x, y));
-  const sides = medianColor(image, (x, y) => {
-    const isLeft = x < Math.min(topLeft[0], bottomLeft[0]) && y > topLeft[1] && y < bottomLeft[1];
-    const isRight = x > Math.max(topRight[0], bottomRight[0]) && y > topRight[1] && y < bottomRight[1];
-    return (isLeft || isRight) && isClear(x, y);
-  });
+  const leftEdge = Math.min(topLeft[0], bottomLeft[0]);
+  const rightEdge = Math.max(topRight[0], bottomRight[0]);
+  const left = medianColor(
+    image,
+    (x, y) => x < leftEdge && y > topLeft[1] && y < bottomLeft[1] && isClear(x, y),
+  );
+  const right = medianColor(
+    image,
+    (x, y) => x > rightEdge && y > topRight[1] && y < bottomRight[1] && isClear(x, y),
+  );
   const ground = medianColor(image, (x, y) => y > Math.max(bottomLeft[1], bottomRight[1]) && isClear(x, y));
 
-  const accent = toHex(back ?? sides ?? [239, 233, 223]);
+  // A wall that is not seen takes the colour of the one opposite, or of the back one.
+  const known = back ?? left ?? right ?? [239, 233, 223];
+  const side = left ?? right ?? known;
+  const walls = {
+    back: toHex(known),
+    left: toHex(side),
+    right: toHex(right ?? side),
+    front: toHex(side),
+  };
   const [max, min] = ground ? [Math.max(...ground), Math.min(...ground)] : [1, 0];
   // Wood is always warm: what has hardly any colour is probably tiled.
   const floor: Floor = (max - min) / Math.max(1, max) < 0.16 ? "tiles" : "wood";
-  return { accent, walls: sides ? toHex(sides) : accent, floor, ground: ground ? toHex(ground) : "#c4a27c" };
+  return { walls, floor, ground: ground ? toHex(ground) : "#c4a27c" };
 };

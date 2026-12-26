@@ -13,13 +13,15 @@ export const PATTERNS = {
 } as const;
 export type Pattern = keyof typeof PATTERNS;
 
+export const WALLS = ["back", "left", "right", "front"] as const;
+export type Wall = (typeof WALLS)[number];
+
 export interface RoomSpec {
   width: number;
   depth: number;
   height: number;
-  walls: string;
-  /** Colour of the back wall. */
-  accent: string;
+  /** Colour of each wall. The window is in the left one. */
+  walls: Record<Wall, string>;
   floor: Floor;
   /** Colour of the floor. The parquet is a photo and keeps its own. */
   ground: string;
@@ -44,7 +46,7 @@ export interface Item {
 }
 
 export interface Design {
-  version: 1;
+  version: 2;
   room: RoomSpec;
   items: Item[];
 }
@@ -53,14 +55,20 @@ export const ROOM_LIMITS = { width: [1.8, 12], depth: [1.8, 12], height: [2, 4.5
 export const SCALE_LIMITS = [0.5, 1.6] as const;
 const MAX_ITEMS = 150;
 
+export const paintAll = (color: string): RoomSpec["walls"] => ({
+  back: color,
+  left: color,
+  right: color,
+  front: color,
+});
+
 export const emptyDesign = (): Design => ({
-  version: 1,
+  version: 2,
   room: {
     width: 4,
     depth: 4.5,
     height: 2.6,
-    walls: "#efe9df",
-    accent: "#efe9df",
+    walls: paintAll("#efe9df"),
     floor: "wood",
     ground: "#c4a27c",
   },
@@ -105,23 +113,31 @@ const isItem = (value: unknown): value is Item => {
   );
 };
 
+/** Projects of version 1 had one colour for the back wall and another for the rest. */
+const upgrade = (value: unknown) => {
+  if (!isRecord(value) || value.version !== 1 || !isRecord(value.room)) return value;
+  const { accent, walls, ...room } = value.room;
+  return { ...value, version: 2, room: { ...room, walls: { ...paintAll(walls as string), back: accent } } };
+};
+
 /** Projects come from files and from the browser storage: nothing in them is taken for granted. */
 export const parseDesign = (text: string): Design | null => {
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = upgrade(JSON.parse(text));
   } catch {
     return null;
   }
-  if (!isRecord(value) || value.version !== 1 || !isRecord(value.room) || !Array.isArray(value.items))
+  if (!isRecord(value) || value.version !== 2 || !isRecord(value.room) || !Array.isArray(value.items))
     return null;
   const { room, items } = value;
+  const { walls } = room;
   const isRoom =
     inRange(room.width, ROOM_LIMITS.width) &&
     inRange(room.depth, ROOM_LIMITS.depth) &&
     inRange(room.height, ROOM_LIMITS.height) &&
-    isColor(room.walls) &&
-    isColor(room.accent) &&
+    isRecord(walls) &&
+    WALLS.every((wall) => isColor(walls[wall])) &&
     isColor(room.ground) &&
     isKeyOf(room.floor, FLOORS);
   if (!isRoom || items.length > MAX_ITEMS || !items.every(isItem)) return null;

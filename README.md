@@ -19,7 +19,8 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 - Add rugs, sofas, beds, tables, storage, lamps, plants, pictures and mirrors: 24 kinds of pieces, in any size and colour.
 - Drag, rotate, swap, duplicate and remove. What stands on a table moves with it.
 - Put your own image on a rug or a picture.
-- Change the walls, the floor and the size of the room.
+- Start with an empty room made to measure and give each wall its own colour.
+- Change the floor and the size of the room.
 - Switch between the 3D view, the floor plan, day and night.
 - Undo and redo, download a picture, or export the project to a file. The room is also saved in the browser.
 

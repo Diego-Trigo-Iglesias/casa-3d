@@ -107,9 +107,14 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
   };
 
   // Single-sided planes: a wall disappears when the camera goes behind it.
-  const wallMaterial = new MeshStandardMaterial({ ...relief, color: spec.walls, shadowSide: DoubleSide });
-  const accentMaterial = new MeshStandardMaterial({ ...relief, color: spec.accent, shadowSide: DoubleSide });
-  const ceilingMaterial = new MeshStandardMaterial({ ...relief, color: "#f6f3ec", shadowSide: DoubleSide });
+  const paint = (color: string) => new MeshStandardMaterial({ ...relief, color, shadowSide: DoubleSide });
+  const walls = {
+    back: paint(spec.walls.back),
+    left: paint(spec.walls.left),
+    right: paint(spec.walls.right),
+    front: paint(spec.walls.front),
+  };
+  const ceilingMaterial = paint("#f6f3ec");
   const floorMaterial = new MeshStandardMaterial({ ...ground, shadowSide: DoubleSide });
   const trimMaterial = new MeshStandardMaterial({ color: "#f3efe7", roughness: 0.45 });
 
@@ -133,10 +138,10 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
     },
     true,
   );
-  add(metricPlane(WIDTH, height), accentMaterial, (m) => m.position.set(0, height / 2, ROOM.back), true);
+  add(metricPlane(WIDTH, height), walls.back, (m) => m.position.set(0, height / 2, ROOM.back), true);
   add(
     metricPlane(WIDTH, height),
-    wallMaterial,
+    walls.front,
     (m) => {
       m.rotation.y = Math.PI;
       m.position.set(0, height / 2, ROOM.front);
@@ -145,7 +150,7 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
   );
   add(
     metricPlane(DEPTH, height),
-    wallMaterial,
+    walls.right,
     (m) => {
       m.rotation.y = -Math.PI / 2;
       m.position.set(ROOM.right, height / 2, centreZ);
@@ -164,7 +169,7 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
   outline.holes.push(hole);
   add(
     new ShapeGeometry(outline),
-    wallMaterial,
+    walls.left,
     (m) => {
       m.rotation.y = Math.PI / 2;
       m.position.x = ROOM.left;
@@ -235,8 +240,7 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
         if (child instanceof Mesh) child.geometry.dispose();
       });
       for (const material of [
-        wallMaterial,
-        accentMaterial,
+        ...Object.values(walls),
         ceilingMaterial,
         floorMaterial,
         trimMaterial,

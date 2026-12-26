@@ -1,6 +1,15 @@
 import { catalog, CATEGORIES, customObjects, findPiece, nameOf, objects } from "../data/objects";
 import type { Category, Vec3 } from "../data/objects";
-import { createItem, FLOORS, PATTERNS, ROOM_LIMITS, SCALE_LIMITS, sizeOf } from "../design/design";
+import {
+  createItem,
+  FLOORS,
+  PATTERNS,
+  paintAll,
+  ROOM_LIMITS,
+  SCALE_LIMITS,
+  sizeOf,
+  WALLS,
+} from "../design/design";
 import type { Design, Floor, Item, Pattern } from "../design/design";
 import { BACK, removeItem, settle, updateItem, updateRoom } from "../design/placement";
 import { openImage, toPhoto } from "../photo/image";
@@ -106,8 +115,9 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       }),
     ]);
     field(pieceForm, "uid").value = selected ?? "";
-    for (const name of [...AXES, "walls", "accent", "ground", "floor"] as const)
+    for (const name of [...AXES, "ground", "floor"] as const)
       field(roomForm, name).value = String(room[name]);
+    for (const wall of WALLS) field(roomForm, `wall-${wall}`).value = room.walls[wall];
 
     const item = current();
     // The parquet is a photo and keeps its own colour.
@@ -270,7 +280,13 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       commit(updateRoom(design(), { ...room, [axis]: side }));
       return refresh();
     }
+    const wall = WALLS.find((side) => name === `wall-${side}`);
+    if (wall) return commit({ ...design(), room: { ...room, walls: { ...room.walls, [wall]: value } } });
     commit({ ...design(), room: { ...room, [name]: name === "floor" ? (value as Floor) : value } });
+  });
+  get("paint-all").addEventListener("click", () => {
+    const { room } = design();
+    commit({ ...design(), room: { ...room, walls: paintAll(room.walls.back) } });
   });
   get("duplicate").addEventListener("click", duplicate);
   get("remove").addEventListener("click", remove);
@@ -308,6 +324,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   };
 
   return {
+    openTab,
     select,
     refresh,
     press,
