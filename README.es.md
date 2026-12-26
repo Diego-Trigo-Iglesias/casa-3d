@@ -8,6 +8,12 @@ Un salón realista que se explora desde el navegador, hecho con Three.js y TypeS
 
 ![Recorrido por el salón, el ajedrez en arcilla y en malla, y el cambio a la noche](docs/demo.gif)
 
+| Día                                                                            | Noche                                                                 |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| ![El salón con el sol que entra por la ventana](docs/day.webp)                 | ![El mismo salón con la lámpara de techo y el flexo](docs/night.webp) |
+| **De cerca**                                                                   | **Malla**                                                             |
+| ![El ajedrez de cerca, con sus medidas, triángulos y autoría](docs/chess.webp) | ![El mismo ajedrez dibujado con la malla](docs/wireframe.webp)        |
+
 ## Qué se puede hacer
 
 - Girar la vista y acercarse con ratón, dedo o rueda.
@@ -45,7 +51,13 @@ npm run dev
 
 La demo se publica en GitHub Pages desde la rama `gh-pages`.
 
+## Reutilízalo
+
+Las sombras suaves y el desenfoque no dependen de este salón: `src/scene/Refiner.ts` promedia las muestras y sirve para cualquier escena de Three.js en reposo. También aplica su propio mapeo de tonos y ajuste de color. El desplazamiento de las luces y de la lente en cada muestra está en `src/scene/lighting.ts` y `src/scene/Stage.ts`.
+
 Para añadir un objeto, copia su `.glb` en `public/models` y describe su posición en `src/data/objects.ts`.
+
+¿Has visto un fallo o tienes una idea? [Abre un issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues). Si el proyecto te resulta útil, una estrella ayuda a que otros lo encuentren.
 
 ## Créditos
 
