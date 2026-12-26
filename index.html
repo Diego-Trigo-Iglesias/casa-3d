@@ -88,7 +88,12 @@
           <label><input type="radio" name="tab" value="room" /><span>Habitación</span></label>
         </fieldset>
 
-        <div class="tab" data-tab="add" id="catalog"></div>
+        <div class="tab" data-tab="add" id="catalog">
+          <label class="button primary">
+            Artículo desde una foto
+            <input type="file" id="item-file" accept="image/*" class="visually-hidden" />
+          </label>
+        </div>
 
         <form class="tab" data-tab="piece" id="piece" hidden>
           <label class="field"
@@ -221,6 +226,31 @@
           </div>
         </form>
       </div>
+    </dialog>
+
+    <dialog id="item" aria-labelledby="item-title">
+      <h2 id="item-title">Artículo desde una foto</h2>
+      <form id="item-form">
+        <img id="item-photo" alt="Foto del artículo" />
+        <p id="item-status" role="status"></p>
+        <progress id="item-progress" max="1" aria-labelledby="item-status"></progress>
+        <label class="field"
+          >Qué es
+          <select name="id" required></select
+        ></label>
+        <div id="item-measures" hidden>
+          <div class="measures">
+            <label class="field">Ancho (cm) <input type="number" name="width" required /></label>
+            <label class="field">Alto (cm) <input type="number" name="height" required /></label>
+            <label class="field">Fondo (cm) <input type="number" name="depth" required /></label>
+          </div>
+          <p class="hint">Son medidas aproximadas. Pon las de la ficha del artículo.</p>
+        </div>
+        <div class="pair">
+          <button type="button" class="button" id="item-cancel">Cancelar</button>
+          <button type="submit" class="button primary">Añadir</button>
+        </div>
+      </form>
     </dialog>
 
     <div class="loader" id="loader">

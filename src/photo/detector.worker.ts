@@ -8,7 +8,6 @@ import type { Detection } from "./suggest";
  * the runtime are served with the site: no other server is involved.
  */
 const MODEL = `${import.meta.env.BASE_URL}detector/furniture.onnx`;
-const THRESHOLD = 0.4;
 /** Position in the output of the only classes that are used. */
 const LABELS: Record<number, string> = {
   3: "Chair",
@@ -38,6 +37,8 @@ export interface DetectorRequest {
   /** Size of the photo, for the boxes. */
   width: number;
   height: number;
+  /** Lowest score, from 0 to 1, to take something as seen. */
+  threshold: number;
 }
 export type DetectorMessage =
   | { type: "progress"; share: number }
@@ -62,7 +63,7 @@ const download = async () => {
   return new Uint8Array(await new Blob(chunks).arrayBuffer());
 };
 
-const detect = async ({ pixels, width, height }: DetectorRequest): Promise<Detection[]> => {
+const detect = async ({ pixels, width, height, threshold }: DetectorRequest): Promise<Detection[]> => {
   const session = await InferenceSession.create(await download(), { executionProviders: ["wasm"] });
   reply({ type: "progress", share: 1 });
 
@@ -84,7 +85,7 @@ const detect = async ({ pixels, width, height }: DetectorRequest): Promise<Detec
       if (scores[query * classes + i]! > scores[query * classes + best]!) best = i;
     const score = 1 / (1 + Math.exp(-scores[query * classes + best]!));
     const label = LABELS[best];
-    if (!label || score < THRESHOLD) continue;
+    if (!label || score < threshold) continue;
     const [x, y, wide, tall] = boxes.subarray(query * 4, query * 4 + 4) as unknown as [
       number,
       number,

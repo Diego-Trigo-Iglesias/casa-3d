@@ -478,11 +478,23 @@ dialog.wide {
 }
 
 .photo-layout,
-.photo-layout > * {
+.photo-layout > *,
+#item-form {
   display: grid;
   gap: 14px;
   align-content: start;
   min-width: 0;
+}
+
+#item-photo {
+  width: 100%;
+  max-height: 34dvh;
+  border-radius: 12px;
+  object-fit: contain;
+}
+
+#item-measures .hint {
+  margin-top: 8px;
 }
 
 #photo-view {
