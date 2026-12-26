@@ -83,11 +83,7 @@ npm run dev
 
 To add a piece, describe it in `customObjects` (`src/data/objects.ts`), write its builder in `src/scene/furniture.ts` and add a 144 px thumbnail to `public/thumbs`. The tests check that nothing is missing.
 
-## Reuse it
-
-The soft shadows and depth of field do not depend on this room: `src/scene/Refiner.ts` averages the samples and works with any still Three.js scene. It also applies its own tone mapping and colour grading. The light and lens offsets for each sample are in `src/scene/lighting.ts` and `src/scene/Stage.ts`.
-
-Found a bug or have an idea? [Open an issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues). If the project is useful to you, a star helps other people find it.
+Found a bug or have an idea? [Open an issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues).
 
 ## Credits
 
@@ -119,4 +115,8 @@ Found a bug or have an idea? [Open an issue](https://github.com/Diego-Trigo-Igle
 | Ceiling lamp    | [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01)       | James Ray Cock                           |
 | Floor           | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet)             | Jenelle van Heerden and Sergej Majboroda |
 
-The code is under the [MIT](LICENSE) license.
+## Origin and copyright
+
+Casa 3D is an original project by Diego Trigo Iglesias, started in December 2026. It began as a 3D living room to explore and grew into a tool for designing rooms.
+
+© 2026 Diego Trigo Iglesias. All rights reserved. You may view the code and use the demo; copying it, modifying it or using it in another product requires written permission. Versions up to commit `e550478` were published under the MIT licence. See the [licence](LICENSE) and the [third-party material](public/third-party.txt).
