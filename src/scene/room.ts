@@ -1,6 +1,5 @@
 import {
   BoxGeometry,
-  CanvasTexture,
   Color,
   DoubleSide,
   Group,
@@ -15,16 +14,11 @@ import {
   ShapeGeometry,
   SRGBColorSpace,
   TextureLoader,
-  Vector2,
 } from "three";
-import type { BufferGeometry, Material, Texture } from "three";
-
-/** Interior size in metres. */
-export const ROOM = { left: -2.7, right: 2.7, back: -2.2, front: 4.4, height: 3 } as const;
-const WINDOW = { from: -1.45, to: 0.35, bottom: 0.8, top: 2.4 } as const;
-
-const DEPTH = ROOM.front - ROOM.back;
-const WIDTH = ROOM.right - ROOM.left;
+import type { BufferGeometry, Material, MeshStandardMaterialParameters } from "three";
+import type { RoomSpec } from "../design/design";
+import { roomBounds } from "../design/placement";
+import { floorFinishes, plasterBump } from "./materials";
 
 const loader = new TextureLoader();
 
@@ -42,43 +36,24 @@ const loadPbr = async (name: string, size: number, anisotropy: number) => {
   return { map, normalMap, aoMap: armMap, roughnessMap: armMap };
 };
 
+/** The parquet is downloaded once, the first time a room needs it. The other floors are drawn here. */
+export const createFloorLoader = (anisotropy: number) => {
+  let parquet: ReturnType<typeof loadPbr> | null = null;
+  return async ({ floor, ground }: RoomSpec): Promise<MeshStandardMaterialParameters> => {
+    if (floor !== "parquet") return floorFinishes[floor](ground);
+    parquet ??= loadPbr("parquet", 1.9, anisotropy);
+    // A failed download can be tried again.
+    parquet.catch(() => (parquet = null));
+    return parquet;
+  };
+};
+
 /** Plane with UVs in metres, so that a texture keeps its real scale. */
 const metricPlane = (width: number, height: number) => {
   const geometry = new PlaneGeometry(width, height);
   const uv = geometry.attributes.uv!;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width, uv.getY(i) * height);
   return geometry;
-};
-
-const weave = (): { map: Texture; bumpMap: Texture } => {
-  const size = 512;
-  const draw = (paint: (context: CanvasRenderingContext2D) => void) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = size;
-    paint(canvas.getContext("2d")!);
-    const texture = new CanvasTexture(canvas);
-    texture.wrapS = texture.wrapT = RepeatWrapping;
-    texture.repeat.set(5, 3.6);
-    texture.anisotropy = 8;
-    return texture;
-  };
-  const threads = (context: CanvasRenderingContext2D, tone: (light: number) => string) => {
-    for (let y = 0; y < size; y += 8) {
-      for (let x = 0; x < size; x += 8) {
-        const over = ((x + y) / 8) % 2 === 0;
-        context.fillStyle = tone((over ? 0.78 : 0.6) + Math.random() * 0.22);
-        context.fillRect(x, y, 8, 8);
-      }
-    }
-  };
-  const map = draw((context) =>
-    threads(context, (l) => `rgb(${Math.round(222 * l)} ${Math.round(212 * l)} ${Math.round(196 * l)})`),
-  );
-  map.colorSpace = SRGBColorSpace;
-  return {
-    map,
-    bumpMap: draw((context) => threads(context, (l) => `rgb(${l * 255} ${l * 255} ${l * 255})`)),
-  };
 };
 
 const curtainGeometry = (width: number, height: number) => {
@@ -100,16 +75,20 @@ export interface Room {
   /** Lets the light in without the walls blocking it (see Stage: ambient samples). */
   setCastShadow: (value: boolean) => void;
   setSky: (color: Color, intensity: number) => void;
+  dispose: () => void;
 }
 
-export const createRoom = async (anisotropy: number): Promise<Room> => {
-  const [parquet, plaster] = await Promise.all([
-    loadPbr("parquet", 1.9, anisotropy),
-    loadPbr("plaster", 1.6, anisotropy),
-  ]);
+export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameters): Room => {
+  const { width: WIDTH, depth: DEPTH, height } = spec;
+  const ROOM = roomBounds(spec);
+  const WINDOW = {
+    from: ROOM.back + 0.75,
+    to: Math.min(0.35, ROOM.front - 0.5),
+    bottom: 0.8,
+    top: Math.min(2.4, height - 0.3),
+  };
 
-  // Painted plaster: only its relief is used, the colour is set for each wall.
-  const relief = { normalMap: plaster.normalMap, normalScale: new Vector2(0.45, 0.45), roughness: 0.92 };
+  const relief = { bumpMap: plasterBump(), bumpScale: 0.5, roughness: 0.92 };
 
   const group = new Group();
   const shell: Mesh[] = [];
@@ -128,14 +107,13 @@ export const createRoom = async (anisotropy: number): Promise<Room> => {
   };
 
   // Single-sided planes: a wall disappears when the camera goes behind it.
-  const wallMaterial = new MeshStandardMaterial({ ...relief, color: "#efe9df", shadowSide: DoubleSide });
-  const accentMaterial = new MeshStandardMaterial({ ...relief, color: "#a9b39c", shadowSide: DoubleSide });
+  const wallMaterial = new MeshStandardMaterial({ ...relief, color: spec.walls, shadowSide: DoubleSide });
+  const accentMaterial = new MeshStandardMaterial({ ...relief, color: spec.accent, shadowSide: DoubleSide });
   const ceilingMaterial = new MeshStandardMaterial({ ...relief, color: "#f6f3ec", shadowSide: DoubleSide });
-  const floorMaterial = new MeshStandardMaterial({ ...parquet, shadowSide: DoubleSide });
+  const floorMaterial = new MeshStandardMaterial({ ...ground, shadowSide: DoubleSide });
   const trimMaterial = new MeshStandardMaterial({ color: "#f3efe7", roughness: 0.45 });
 
   const centreZ = (ROOM.front + ROOM.back) / 2;
-  const { height } = ROOM;
 
   add(
     metricPlane(WIDTH, DEPTH),
@@ -228,7 +206,7 @@ export const createRoom = async (anisotropy: number): Promise<Room> => {
     sheen: 0.4,
     sheenRoughness: 0.6,
   });
-  const CURTAIN_HEIGHT = 2.6;
+  const CURTAIN_HEIGHT = Math.min(2.6, height - 0.12);
   for (const z of [WINDOW.from - 0.2, WINDOW.to + 0.22]) {
     add(curtainGeometry(0.5, CURTAIN_HEIGHT), curtainMaterial, (m) => {
       m.rotation.y = Math.PI / 2;
@@ -237,30 +215,36 @@ export const createRoom = async (anisotropy: number): Promise<Room> => {
   }
   const rodMaterial = new MeshStandardMaterial({ color: "#2b2826", metalness: 0.8, roughness: 0.4 });
   add(new BoxGeometry(0.022, 0.022, windowWidth + 1), rodMaterial, (m) =>
-    m.position.set(ROOM.left + 0.1, 2.63, windowZ),
+    m.position.set(ROOM.left + 0.1, CURTAIN_HEIGHT + 0.03, windowZ),
   );
 
-  // Rug.
-  const fabric = weave();
-  const rugMaterial = new MeshPhysicalMaterial({
-    ...fabric,
-    bumpScale: 3,
-    roughness: 1,
-    sheen: 0.3,
-    sheenRoughness: 0.8,
-  });
-  add(new BoxGeometry(2.5, 0.012, 1.8), rugMaterial, (m) => m.position.set(0, 0.006, -0.3));
-
-  // Sky seen through the window. It also feeds the ambient light probe.
-  const skyMaterial = new MeshBasicMaterial({ side: DoubleSide });
-  const sky = new Mesh(new PlaneGeometry(9, 6), skyMaterial);
+  // Sky right behind the window, so that it does not show around the room from outside.
+  // It also feeds the ambient light probe.
+  const skyMaterial = new MeshBasicMaterial();
+  const sky = new Mesh(new PlaneGeometry(windowWidth, windowHeight), skyMaterial);
   sky.rotation.y = Math.PI / 2;
-  sky.position.set(ROOM.left - 1.4, 2, windowZ);
+  sky.position.set(ROOM.left - REVEAL, windowY, windowZ);
   group.add(sky);
 
   return {
     group,
     setCastShadow: (value) => shell.forEach((mesh) => (mesh.castShadow = value)),
     setSky: (color, intensity) => skyMaterial.color.copy(color).multiplyScalar(intensity),
+    dispose: () => {
+      group.traverse((child) => {
+        if (child instanceof Mesh) child.geometry.dispose();
+      });
+      for (const material of [
+        wallMaterial,
+        accentMaterial,
+        ceilingMaterial,
+        floorMaterial,
+        trimMaterial,
+        curtainMaterial,
+        rodMaterial,
+        skyMaterial,
+      ])
+        material.dispose();
+    },
   };
 };

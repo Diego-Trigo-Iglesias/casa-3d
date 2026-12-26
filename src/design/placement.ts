@@ -1,0 +1,166 @@
+import { findPiece } from "../data/objects";
+import type { Vec3 } from "../data/objects";
+import { sizeOf } from "./design";
+import type { Design, Item, RoomSpec } from "./design";
+
+/** The back wall never moves, so the window, the sun and the camera keep their place. */
+export const BACK = -2.2;
+
+export const roomBounds = ({ width, depth }: Pick<RoomSpec, "width" | "depth">) => ({
+  left: -width / 2,
+  right: width / 2,
+  back: BACK,
+  front: BACK + depth,
+});
+
+const mountOf = (item: Item) => findPiece(item.id)!.mount;
+const clamp = (value: number, min: number, max: number) =>
+  // A piece larger than the room stays centred.
+  min > max ? (min + max) / 2 : Math.min(max, Math.max(min, value));
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+const normalizeYaw = (yaw: number) => ((yaw % 360) + 360) % 360;
+
+/** Half of the width and depth that the piece takes in the room once rotated. */
+export const footprint = (item: Item) => {
+  const [width, , depth] = sizeOf(item);
+  const cos = Math.abs(Math.cos(radians(item.yaw)));
+  const sin = Math.abs(Math.sin(radians(item.yaw)));
+  return { x: (width * cos + depth * sin) / 2, z: (width * sin + depth * cos) / 2 };
+};
+
+/** Nearest valid place for a piece: inside the room and held by what should hold it. */
+export const settle = (item: Item, room: RoomSpec): Item => {
+  const bounds = roomBounds(room);
+  const [width, height, depth] = sizeOf(item);
+  const [x, y, z] = item.position;
+  const mount = mountOf(item);
+
+  if (mount === "wall") {
+    const walls = [
+      { gap: z - bounds.back, yaw: 0 },
+      { gap: x - bounds.left, yaw: 90 },
+      { gap: bounds.right - x, yaw: 270 },
+      { gap: bounds.front - z, yaw: 180 },
+    ];
+    const { yaw } = walls.reduce((nearest, wall) => (wall.gap < nearest.gap ? wall : nearest));
+    const isSide = yaw % 180 !== 0;
+    const flush = depth / 2 + 0.003;
+    const along = isSide
+      ? clamp(z, bounds.back + width / 2, bounds.front - width / 2)
+      : clamp(x, bounds.left + width / 2, bounds.right - width / 2);
+    const fixed = {
+      0: bounds.back + flush,
+      90: bounds.left + flush,
+      270: bounds.right - flush,
+      180: bounds.front - flush,
+    }[yaw]!;
+    const position: Vec3 = [
+      isSide ? fixed : along,
+      clamp(y, 0, room.height - height),
+      isSide ? along : fixed,
+    ];
+    return { ...item, yaw, position };
+  }
+
+  const half = footprint(item);
+  const heights = { floor: 0, surface: clamp(y, 0, room.height - height), ceiling: room.height - height };
+  return {
+    ...item,
+    yaw: normalizeYaw(item.yaw),
+    position: [
+      clamp(x, bounds.left + half.x, bounds.right - half.x),
+      heights[mount],
+      clamp(z, bounds.back + half.z, bounds.front - half.z),
+    ],
+  };
+};
+
+/** Point of the room in the axes of a piece. */
+const toLocal = (item: Item, [x, , z]: Vec3) => {
+  const angle = radians(item.yaw);
+  const dx = x - item.position[0];
+  const dz = z - item.position[2];
+  return [dx * Math.cos(angle) - dz * Math.sin(angle), dx * Math.sin(angle) + dz * Math.cos(angle)] as const;
+};
+
+/** Small things that stand on a piece of furniture. */
+export const ridersOf = (items: Item[], support: Item) => {
+  if (mountOf(support) !== "floor") return [];
+  const [width, height, depth] = sizeOf(support);
+  return items.filter((item) => {
+    if (item.uid === support.uid || mountOf(item) !== "surface") return false;
+    const above = item.position[1] - support.position[1];
+    const [x, z] = toLocal(support, item.position);
+    return above > 0.03 && above < height + 0.05 && Math.abs(x) <= width / 2 && Math.abs(z) <= depth / 2;
+  });
+};
+
+/** Replaces a piece and carries along whatever stands on it. */
+export const updateItem = (design: Design, changed: Item): Design => {
+  const before = design.items.find(({ uid }) => uid === changed.uid)!;
+  const after = settle(changed, design.room);
+  const riders = new Set(ridersOf(design.items, before).map(({ uid }) => uid));
+  const [oldWidth, oldHeight, oldDepth] = sizeOf(before);
+  const [width, height, depth] = sizeOf(after);
+  const angle = radians(after.yaw);
+
+  const carry = (item: Item): Item => {
+    const local = toLocal(before, item.position);
+    const x = (local[0] * width) / oldWidth;
+    const z = (local[1] * depth) / oldDepth;
+    const y = ((item.position[1] - before.position[1]) * height) / oldHeight;
+    const position: Vec3 = [
+      after.position[0] + x * Math.cos(angle) + z * Math.sin(angle),
+      after.position[1] + y,
+      after.position[2] - x * Math.sin(angle) + z * Math.cos(angle),
+    ];
+    return settle({ ...item, position, yaw: item.yaw + after.yaw - before.yaw }, design.room);
+  };
+
+  const items = design.items.map((item) => {
+    if (item.uid === changed.uid) return after;
+    return riders.has(item.uid) ? carry(item) : item;
+  });
+  return { ...design, items };
+};
+
+/** What stood on the removed piece drops to the floor. */
+export const removeItem = (design: Design, uid: string): Design => {
+  const removed = design.items.find((item) => item.uid === uid)!;
+  const others = design.items.filter((item) => item.uid !== uid);
+  // Two pieces can overlap: what the other one also holds stays where it is.
+  const held = new Set(others.flatMap((other) => ridersOf(others, other)));
+  const riders = new Set(
+    ridersOf(others, removed)
+      .filter((item) => !held.has(item))
+      .map((item) => item.uid),
+  );
+  const items = others.map((item) => {
+    if (!riders.has(item.uid)) return item;
+    return settle({ ...item, position: [item.position[0], 0, item.position[2]] }, design.room);
+  });
+  return { ...design, items };
+};
+
+export const updateRoom = (design: Design, room: RoomSpec): Design => {
+  const { left, right, front } = roomBounds(room);
+  // Each picture stays on its wall, even if another one is now closer.
+  const onWall = (item: Item): Item => {
+    const [x, y, z] = item.position;
+    const walls: Record<number, Vec3> = { 90: [left, y, z], 270: [right, y, z], 180: [x, y, front] };
+    return mountOf(item) === "wall" ? { ...item, position: walls[item.yaw] ?? item.position } : item;
+  };
+  const resized: Design = { ...design, room, items: design.items.map(onWall) };
+  // Furniture first: it takes along the things that stand on it.
+  const order = [...design.items].sort(
+    (a, b) => Number(mountOf(a) === "surface") - Number(mountOf(b) === "surface"),
+  );
+  return order.reduce(
+    (result, { uid }) =>
+      updateItem(
+        result,
+        result.items.find((item) => item.uid === uid)!,
+      ),
+    resized,
+  );
+};
