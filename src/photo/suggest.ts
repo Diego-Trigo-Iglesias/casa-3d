@@ -143,7 +143,7 @@ const BY_THE_WALL = ["sofa", "bed", "bookcase", "drawers", "sideboard", "wardrob
 export const buildDesign = (
   view: PhotoView,
   suggestions: Suggestion[],
-  look: Pick<RoomSpec, "walls" | "accent" | "floor" | "ground">,
+  look: Pick<RoomSpec, "walls" | "floor" | "ground">,
 ): Design => {
   const room: RoomSpec = {
     ...look,
@@ -277,5 +277,5 @@ export const buildDesign = (
     const item = { ...place(suggestion), ...(colors && { colors }), ...(image && { image }) };
     placed.set(suggestion, settle(clear(item), room));
   }
-  return { version: 1, room, items: [...placed.values()] };
+  return { version: 2, room, items: [...placed.values()] };
 };

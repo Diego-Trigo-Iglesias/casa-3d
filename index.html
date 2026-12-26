@@ -139,10 +139,16 @@
             <label class="field">Fondo (m) <input type="number" name="depth" step="0.05" required /></label>
             <label class="field">Alto (m) <input type="number" name="height" step="0.05" required /></label>
           </div>
-          <div class="pair">
-            <label class="field">Pared del fondo <input type="color" name="accent" /></label>
-            <label class="field">Otras paredes <input type="color" name="walls" /></label>
-          </div>
+          <fieldset class="walls">
+            <legend>Color de las paredes</legend>
+            <div class="pair">
+              <label class="field">Fondo <input type="color" name="wall-back" /></label>
+              <label class="field">Frente <input type="color" name="wall-front" /></label>
+              <label class="field">Izquierda <input type="color" name="wall-left" /></label>
+              <label class="field">Derecha <input type="color" name="wall-right" /></label>
+            </div>
+            <button type="button" id="paint-all" class="button">Todas como la del fondo</button>
+          </fieldset>
           <div class="pair">
             <label class="field"
               >Suelo

@@ -1,3 +1,4 @@
+import { paintAll } from "../design/design";
 import type { Design } from "../design/design";
 
 type Placed = Omit<Design["items"][number], "uid" | "scale">;
@@ -7,13 +8,12 @@ const place = (pieces: Placed[]) =>
 
 /** What a first visit shows: only pieces built here, so there is no model to download. */
 export const studio: Design = {
-  version: 1,
+  version: 2,
   room: {
     width: 5,
     depth: 4.8,
     height: 2.6,
-    walls: "#efe9df",
-    accent: "#8fa39a",
+    walls: { ...paintAll("#efe9df"), back: "#8fa39a" },
     floor: "wood",
     ground: "#c9a27a",
   },
@@ -137,13 +137,12 @@ const pieces: Placed[] = [
 
 /** The example room, with scanned objects to look at up close. */
 export const salon: Design = {
-  version: 1,
+  version: 2,
   room: {
     width: 5.4,
     depth: 6.6,
     height: 3,
-    walls: "#efe9df",
-    accent: "#a9b39c",
+    walls: { ...paintAll("#efe9df"), back: "#a9b39c" },
     floor: "parquet",
     ground: "#b08d68",
   },
