@@ -1,3 +1,4 @@
+import { paintAll } from "../src/design/design";
 import { describe, expect, it } from "vitest";
 import { footprint, roomBounds } from "../src/design/placement";
 import { hitPlane, solveView } from "../src/photo/geometry";
@@ -6,7 +7,7 @@ import { buildDesign, suggestPieces } from "../src/photo/suggest";
 import type { Detection } from "../src/photo/suggest";
 
 const image = { width: 1200, height: 900 };
-const look = { walls: "#ffffff", accent: "#ffffff", floor: "wood", ground: "#ffffff" } as const;
+const look = { walls: paintAll("#ffffff"), floor: "wood", ground: "#ffffff" } as const;
 
 /** Photographs a room 4 m wide and 2.5 m high: the reverse of what the code has to work out. */
 const camera = (turn: number, tilt: number) => {
