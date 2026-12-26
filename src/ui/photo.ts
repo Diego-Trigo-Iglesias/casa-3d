@@ -1,13 +1,14 @@
 import { customObjects, findPiece } from "../data/objects";
 import type { Design } from "../design/design";
 import { ROOM_LIMITS } from "../design/design";
-import type { DetectorMessage, DetectorRequest } from "../photo/detector.worker";
+import { dress } from "../photo/dress";
 import { solveView } from "../photo/geometry";
 import type { Point, Quad } from "../photo/geometry";
-import { balance, colorOf, crop, openImage, readLook, toDetector } from "../photo/image";
+import { balance, openImage, readLook } from "../photo/image";
 import { buildDesign, suggestPieces } from "../photo/suggest";
 import type { Detection, Suggestion } from "../photo/suggest";
 import { field, fillSelect, get } from "./dom";
+import { createSearch } from "./search";
 
 const SVG = "http://www.w3.org/2000/svg";
 const PHOTO_LIMIT = 1280;
@@ -25,8 +26,7 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
   const form = get<HTMLFormElement>("photo-form");
   const view = get<SVGSVGElement>("photo-view");
   const outline = view.querySelector("polygon")!;
-  const status = get("photo-status");
-  const progress = get<HTMLProgressElement>("photo-progress");
+  const search = createSearch(get("photo-status"), get("photo-progress"));
   const createButton = get<HTMLButtonElement>("photo-create");
 
   let photo: HTMLCanvasElement | null = null;
@@ -34,7 +34,6 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
   let hasMovedCorners = false;
   let detections: Detection[] = [];
   let found: Found[] = [];
-  let worker: Worker | null = null;
 
   const height = () => field(form, "height").valueAsNumber;
   const solve = () => {
@@ -140,45 +139,25 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
     );
   };
 
-  const finish = (text: string) => {
-    status.textContent = text;
-    progress.hidden = true;
-  };
-
-  const receive = ({ data }: MessageEvent<DetectorMessage>) => {
-    if (!photo) return;
-    if (data.type === "progress") {
-      progress.value = data.share;
-      if (data.share === 1) {
-        progress.removeAttribute("value");
-        status.textContent = "Buscando muebles…";
-      }
-      return;
-    }
-    if (data.type === "failed") {
-      console.error("[casa-3d] Falló la detección", data.reason);
-      finish("No se pudieron buscar los muebles. Puedes crear la habitación y añadirlos tú.");
-      return;
-    }
-    detections = data.detections;
+  const receive = (seen: Detection[] | null) => {
+    if (!photo) return "";
+    if (!seen) return "No se pudieron buscar los muebles. Puedes crear la habitación y añadirlos tú.";
+    detections = seen;
     if (!hasMovedCorners) corners = guessCorners(photo, detections);
     const [top, foot] = [(corners[0]![1] + corners[1]![1]) / 2, (corners[2]![1] + corners[3]![1]) / 2];
     found = suggestPieces(detections, { middle: (top + foot) / 2, foot }).map((suggestion) => ({
       suggestion,
       isWanted: true,
     }));
-    finish(
-      found.length
-        ? "Desmarca lo que sobre y cambia lo que no encaje."
-        : "No he reconocido muebles. Puedes crear la habitación y añadirlos tú.",
-    );
     drawFound();
     drawCorners();
+    return found.length
+      ? "Desmarca lo que sobre y cambia lo que no encaje."
+      : "No he reconocido muebles. Puedes crear la habitación y añadirlos tú.";
   };
 
   const stop = () => {
-    worker?.terminate();
-    worker = null;
+    search.stop();
     photo = null;
   };
 
@@ -201,18 +180,8 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
     corners = guessCorners(photo, []);
     drawFound();
     drawCorners();
-    status.textContent = "Preparando el detector (21 MB, solo la primera vez)…";
-    progress.hidden = false;
-    progress.removeAttribute("value");
     dialog.showModal();
-
-    worker = new Worker(new URL("../photo/detector.worker.ts", import.meta.url), { type: "module" });
-    worker.addEventListener("message", receive);
-    worker.addEventListener("error", () =>
-      finish("No se pudieron buscar los muebles. Puedes crear la habitación y añadirlos tú."),
-    );
-    const request: DetectorRequest = { pixels: toDetector(photo), width, height: tall };
-    worker.postMessage(request, [request.pixels.buffer]);
+    search.start(photo, 0.4, receive);
   };
 
   const create = () => {
@@ -256,43 +225,4 @@ const guessCorners = ({ width, height }: HTMLCanvasElement, detections: Detectio
     [width * 0.88, floor],
     [width * 0.12, floor],
   ];
-};
-
-/** Part of the box, from 0 to 1, that best shows the main colour of a piece. Default: the middle. */
-const COLOR_AREAS: Record<string, { top: number; bottom: number }> = {
-  bed: { top: 0.45, bottom: 0.85 },
-  sofa: { top: 0.3, bottom: 0.8 },
-  chair: { top: 0.1, bottom: 0.5 },
-  table: { top: 0.02, bottom: 0.2 },
-  "coffee-table": { top: 0.05, bottom: 0.3 },
-  "floor-lamp": { top: 0.02, bottom: 0.18 },
-  "table-lamp": { top: 0.05, bottom: 0.4 },
-  plant: { top: 0.1, bottom: 0.5 },
-  "small-plant": { top: 0.1, bottom: 0.5 },
-};
-/** Furniture of a single material: the body is a darker shade of the fronts. */
-const ONE_MATERIAL = ["nightstand", "drawers", "sideboard", "bookcase", "wardrobe", "table", "coffee-table"];
-
-const darken = (color: string) => {
-  const channels = [1, 3, 5].map((start) => Math.round(parseInt(color.slice(start, start + 2), 16) * 0.78));
-  return `#${channels.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
-};
-
-/** Takes from the photo what can be copied: the colours of things and the pictures on the wall. */
-const dress = (suggestion: Suggestion, photo: HTMLCanvasElement, pixels: ImageData): Suggestion => {
-  const { id, box } = suggestion;
-  if (id === "picture") return { ...suggestion, image: crop(photo, box) };
-  const piece = customObjects.find((custom) => custom.id === id)!;
-  if (!piece.colors.length || id === "mirror") return suggestion;
-  const { top, bottom } = COLOR_AREAS[id] ?? { top: 0.25, bottom: 0.75 };
-  const [width, height] = [box.xmax - box.xmin, box.ymax - box.ymin];
-  const color = colorOf(pixels, {
-    xmin: box.xmin + width * 0.2,
-    xmax: box.xmax - width * 0.2,
-    ymin: box.ymin + height * top,
-    ymax: box.ymin + height * bottom,
-  });
-  if (!color) return suggestion;
-  const others = piece.colors.slice(1);
-  return { ...suggestion, colors: [color, ...(ONE_MATERIAL.includes(id) ? [darken(color)] : others)] };
 };

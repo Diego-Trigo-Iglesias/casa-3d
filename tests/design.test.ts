@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import { salon, studio } from "../src/data/salon";
 import { createItem, emptyDesign, History, parseDesign, sizeOf } from "../src/design/design";
 import type { Design, Item } from "../src/design/design";
-import { footprint, removeItem, roomBounds, settle, updateItem, updateRoom } from "../src/design/placement";
+import type { Vec3 } from "../src/data/objects";
+import {
+  footprint,
+  removeItem,
+  roomBounds,
+  settle,
+  settleInGap,
+  updateItem,
+  updateRoom,
+} from "../src/design/placement";
 
 const find = (design: Design, id: string) => design.items.find((item) => item.id === id)!;
 const withItems = (...items: Item[]): Design => ({ ...emptyDesign(), items });
@@ -79,6 +88,30 @@ describe("colocación", () => {
   it("cuelga la lámpara del techo", () => {
     const lamp = settle(createItem("modern-ceiling-lamp-01", [0, 0, 0]), room);
     expect(lamp.position[1] + sizeOf(lamp)[1]).toBeCloseTo(room.height);
+  });
+
+  it("pone cada mueble nuevo en un hueco libre y no se bloquea si la sala está llena", () => {
+    let room = emptyDesign();
+    for (const id of ["rug", "sofa", "table", "bookcase", "armchair"]) {
+      const item = settleInGap(createItem(id, [0, 0, 0]), room);
+      room = { ...room, items: [...room.items, item] };
+    }
+    const [rug, ...furniture] = room.items;
+    expect(rug!.position).toEqual([0, 0, 0]);
+    for (const a of furniture)
+      for (const b of furniture.filter((other) => other !== a)) {
+        const gaps = [
+          Math.abs(a.position[0] - b.position[0]) - footprint(a).x - footprint(b).x,
+          Math.abs(a.position[2] - b.position[2]) - footprint(a).z - footprint(b).z,
+        ];
+        expect(Math.max(...gaps)).toBeGreaterThanOrEqual(-1e-9);
+      }
+    const beds = Array.from({ length: 12 }, () => settle(createItem("bed", [0, 0, 0]), room.room));
+    const full = {
+      ...room,
+      items: beds.map((bed, i) => ({ ...bed, position: [(i % 4) - 1.5, 0, (i >> 2) * 1.5 - 1.2] as Vec3 })),
+    };
+    expect(settleInGap(createItem("bed", [0, 0, 0]), full).position).toEqual([0, 0, 0]);
   });
 
   it("al mover y girar una mesa se lleva lo que tiene encima", () => {

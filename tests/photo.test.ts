@@ -1,9 +1,11 @@
+import { customObjects } from "../src/data/objects";
 import { paintAll } from "../src/design/design";
 import { describe, expect, it } from "vitest";
 import { footprint, roomBounds } from "../src/design/placement";
 import { hitPlane, solveView } from "../src/photo/geometry";
 import type { Point, Quad } from "../src/photo/geometry";
-import { buildDesign, suggestPieces } from "../src/photo/suggest";
+import { colorOf, findSubject } from "../src/photo/image";
+import { buildDesign, guessPieces, suggestPieces, suggestSize } from "../src/photo/suggest";
 import type { Detection } from "../src/photo/suggest";
 
 const image = { width: 1200, height: 900 };
@@ -164,5 +166,69 @@ describe("de la foto a la sala", () => {
       detection("Vase", 900, 300, 950, 400),
     ];
     expect(suggestPieces(seen, wall)).toHaveLength(1);
+  });
+});
+
+/** Picture of 200 x 200 pixels, painted by `paint`. */
+const picture = (paint: (x: number, y: number) => number[]) => {
+  const [width, height] = [200, 200];
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) data.set([...paint(x, y), 255], (y * width + x) * 4);
+  return { data, width, height } as unknown as ImageData;
+};
+const WHITE = [250, 250, 250];
+const isIn = (x: number, y: number, [left, top, right, bottom]: number[]) =>
+  x >= left! && x < right! && y >= top! && y < bottom!;
+
+describe("artículo desde una foto", () => {
+  it("separa el artículo del fondo, sin su sombra ni el ruido", () => {
+    const shop = picture((x, y) => {
+      if (isIn(x, y, [40, 60, 160, 140])) return [180, 40, 40];
+      if (isIn(x, y, [30, 140, 170, 150])) return [232, 232, 232];
+      return x === 20 && y === 20 ? [0, 0, 0] : WHITE;
+    });
+    const subject = findSubject(shop)!;
+    expect(subject.box).toEqual({ xmin: 40, xmax: 160, ymin: 60, ymax: 140 });
+    const whole = { xmin: 0, xmax: 200, ymin: 0, ymax: 200 };
+    expect(colorOf(shop, whole)).toBe("#fafafa");
+    expect(colorOf(shop, whole, subject.has)).toBe("#b42828");
+  });
+
+  it("no inventa un artículo si el fondo no es liso o no hay nada", () => {
+    expect(findSubject(picture((x, y) => [(x * 37) % 256, (y * 53) % 256, (x * y) % 256]))).toBeNull();
+    expect(findSubject(picture(() => WHITE))).toBeNull();
+  });
+
+  it.each([
+    ["Couch", 400, 150, "sofa"],
+    ["Couch", 200, 200, "armchair"],
+    ["Cabinet", 100, 220, "bookcase"],
+    ["Cabinet", 300, 100, "sideboard"],
+    ["Lamp", 40, 200, "floor-lamp"],
+    ["Lamp", 100, 160, "table-lamp"],
+    ["Picture", 100, 100, "picture"],
+  ])("reconoce %s de %i x %i", (label, width, height, id) => {
+    const seen = [detection("Dog", 0, 0, 500, 500), detection(label, 0, 0, width, height)];
+    expect(guessPieces(seen).map((guess) => guess.id)).toEqual([id]);
+  });
+
+  it("no propone nada si no conoce lo que ve", () => {
+    expect(guessPieces([detection("constructor", 0, 0, 100, 100)])).toEqual([]);
+  });
+
+  it("da a cada pieza las proporciones de la foto, dentro de sus límites", () => {
+    const box = { xmin: 0, ymin: 0, xmax: 300, ymax: 200 };
+    const [width, height] = suggestSize("picture", box);
+    expect(width / height).toBeCloseTo(1.5);
+    const [across, thick, deep] = suggestSize("rug", box);
+    expect(across / deep).toBeCloseTo(1.5);
+    expect(thick).toBe(0.012);
+    for (const { id, min, max } of customObjects)
+      for (const xmax of [1, 200, 90_000])
+        suggestSize(id, { ...box, xmax }).forEach((side, axis) => {
+          expect(side).toBeGreaterThanOrEqual(min[axis]!);
+          expect(side).toBeLessThanOrEqual(max[axis]!);
+        });
   });
 });
