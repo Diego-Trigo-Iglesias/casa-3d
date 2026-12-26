@@ -1,8 +1,14 @@
 import {
   Box3,
+  BoxGeometry,
+  Color,
+  EdgesGeometry,
+  LineBasicMaterial,
+  LineSegments,
   MathUtils,
   PCFShadowMap,
   PerspectiveCamera,
+  Plane,
   PMREMGenerator,
   Raycaster,
   Scene,
@@ -12,31 +18,52 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { WebGLRenderTarget } from "three";
-import { objects } from "../data/objects";
+import type { Mesh, MeshStandardMaterial, Object3D, WebGLRenderTarget } from "three";
+import { findObject, findPiece } from "../data/objects";
+import type { Vec3 } from "../data/objects";
+import { sizeOf } from "../design/design";
+import type { Design, Item, RoomSpec } from "../design/design";
+import { BACK, roomBounds } from "../design/placement";
 import { fitDistance, halton, viewDirection } from "./framing";
-import { createLighting } from "./lighting";
-import type { Lighting, TimeOfDay } from "./lighting";
-import { loadModel, setSurface } from "./models";
+import { createLighting, SAMPLE_CYCLE } from "./lighting";
+import type { Lamp, Lighting, TimeOfDay } from "./lighting";
+import { disposeModel, loadModel, placeModel, setSurface } from "./models";
 import type { Model, Surface } from "./models";
 import { Refiner } from "./Refiner";
-import { createRoom, ROOM } from "./room";
+import { createFloorLoader, createRoom } from "./room";
 import type { Room } from "./room";
 
 const FOV = 42;
 const HOME = { target: new Vector3(0, 0.95, -1), direction: viewDirection(9, 6) };
 const TRAVEL_SECONDS = 1.3;
+/** Milliseconds per frame that feel smooth while moving. */
+const SMOOTH_FRAME = 22;
+const MIN_PREVIEW_SCALE = 0.4;
+/** From far away with a long lens, the room looks like a floor plan. */
+const PLAN_FOV = 10;
+
+/** explore: look around and see objects up close. orbit: decorate from outside. plan: decorate from above. */
+export type View = "explore" | "orbit" | "plan";
+
+/** Whatever changes the geometry of a piece, not just where it is. */
+const shapeOf = ({ id, size, colors, pattern, round, image }: Item) =>
+  JSON.stringify([id, size, colors, pattern, round, image]);
 
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 export interface StageEvents {
   progress: (loaded: number, total: number) => void;
   ready: () => void;
-  select: (id: string) => void;
+  /** A piece was clicked, or the empty room. */
+  select: (uid: string | null) => void;
+  /** The selected piece is being dragged to this point. */
+  drag: (uid: string, position: Vec3) => void;
+  drop: () => void;
   failed: (id: string) => void;
 }
 
 export class Stage {
+  /** Pieces on stage by `uid`. */
   readonly models = new Map<string, Model>();
 
   private renderer: WebGLRenderer;
@@ -44,16 +71,28 @@ export class Stage {
   private scene = new Scene();
   private camera = new PerspectiveCamera(FOV, 1, 0.05, 40);
   private controls: OrbitControls;
-  private room!: Room;
-  private lighting!: Lighting;
+  private room: Room | null = null;
+  private lighting: Lighting;
+  private loadFloor: ReturnType<typeof createFloorLoader>;
+  private anisotropy: number;
+  private design!: Design;
+  private view: View = "explore";
+  private selected: string | null = null;
+  private outline = new LineSegments(
+    new EdgesGeometry(new BoxGeometry(1, 1, 1)),
+    new LineBasicMaterial({ color: new Color("#ffb35c").multiplyScalar(3) }),
+  );
   private probe: WebGLRenderTarget | null = null;
+  private probeGenerator: PMREMGenerator;
+  private probeTimer = 0;
 
   private isTouch = matchMedia("(pointer: coarse)").matches;
   private reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   private maxSamples = this.isTouch ? 48 : 96;
   private pixelRatio = Math.min(devicePixelRatio, this.isTouch ? 1.75 : 2);
-  private slowFrames = 0;
   private lastFrame = 0;
+  /** The previous frame was also a preview, so the time between both says how fast they are. */
+  private isMoving = false;
 
   private focused: Model | null = null;
   /** Fraction of the view covered on the right by the panel. */
@@ -64,6 +103,10 @@ export class Stage {
   /** Samples averaged so far; -1 asks for a new preview first. */
   private samples = -1;
   private isReady = false;
+  private isNight = false;
+  private isPaused = false;
+  /** Shaders for the refinement that are still being prepared. */
+  private pending = 0;
 
   /** Throws when the browser has no WebGL. */
   constructor(
@@ -74,6 +117,17 @@ export class Stage {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.refiner = new Refiner(this.renderer);
+    this.probeGenerator = new PMREMGenerator(this.renderer);
+    this.anisotropy = Math.min(this.isTouch ? 4 : 12, this.renderer.capabilities.getMaxAnisotropy());
+    this.loadFloor = createFloorLoader(this.anisotropy);
+    this.lighting = createLighting(this.isTouch ? 1024 : 2048);
+    this.outline.visible = false;
+    this.scene.background = new Color("#1d1a17");
+    this.scene.add(this.lighting.group, this.outline);
+    void this.setTime("day");
+    // There is always an environment, so that shaders are not compiled first without it and then with it.
+    this.probe = this.probeGenerator.fromScene(new Scene());
+    this.scene.environment = this.probe.texture;
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = !this.reducedMotion.matches;
@@ -88,37 +142,203 @@ export class Stage {
     new ResizeObserver(() => this.resize()).observe(canvas);
   }
 
-  async load(time: TimeOfDay) {
-    const anisotropy = Math.min(this.isTouch ? 4 : 12, this.renderer.capabilities.getMaxAnisotropy());
-    this.room = await createRoom(anisotropy);
-    this.lighting = createLighting(this.room, this.isTouch ? 1024 : 2048);
-    this.scene.add(this.room.group, this.lighting.group);
-    this.setTime(time);
+  /** Draws a design. Only what differs from the previous one is built again. */
+  async show(design: Design) {
+    const previous = this.design as Design | undefined;
+    this.design = design;
+    if (!this.room || design.room !== previous?.room) await this.buildRoom(design.room);
+    if (this.design !== design) return;
 
-    let loaded = 0;
-    const loadOne = async (data: (typeof objects)[number]) => {
+    const missing: Item[] = [];
+    const wanted = new Map(design.items.map((item) => [item.uid, item]));
+    for (const [uid, model] of this.models) {
+      const item = wanted.get(uid);
+      if (item && shapeOf(item) === shapeOf(model.item)) continue;
+      // Pieces that only change their look stay on stage until the new one is ready.
+      if (!item) this.drop(uid);
+    }
+    for (const item of design.items) {
+      const model = this.models.get(item.uid);
+      if (model && shapeOf(item) === shapeOf(model.item)) placeModel(model, item);
+      else missing.push(item);
+    }
+    this.refreshPieces();
+
+    let loaded = design.items.length - missing.length;
+    const loadOne = async (item: Item) => {
       try {
-        const model = await loadModel(data, anisotropy);
-        this.models.set(data.id, model);
-        this.scene.add(model.root, ...model.copies);
-        this.invalidate();
+        const model = await loadModel(item, this.anisotropy);
+        // The design may have changed while this was loading.
+        const latest = this.design.items.find(({ uid }) => uid === item.uid);
+        if (!latest || shapeOf(latest) !== shapeOf(item)) return disposeModel(model);
+        await this.compile(model.root);
+        const placed = this.design.items.find(({ uid }) => uid === item.uid);
+        if (!placed || shapeOf(placed) !== shapeOf(item)) return disposeModel(model);
+        this.drop(item.uid);
+        placeModel(model, placed);
+        this.models.set(item.uid, model);
+        this.scene.add(model.root);
+        this.refreshPieces();
       } catch (error) {
-        console.error(`[casa-3d] No se pudo cargar ${data.id}`, error);
-        this.events.failed(data.id);
+        console.error(`[casa-3d] No se pudo cargar ${item.id}`, error);
+        this.events.failed(item.id);
       }
-      this.events.progress(++loaded, objects.length);
+      this.events.progress(++loaded, design.items.length);
     };
 
-    await Promise.all(objects.filter((object) => object.priority).map(loadOne));
-    this.show();
-    await Promise.all(objects.filter((object) => !object.priority).map(loadOne));
+    const isPriority = ({ id }: Item) => Boolean(findObject(id)?.priority);
+    await Promise.all(missing.filter(isPriority).map(loadOne));
+    if (!this.isReady) await this.start();
+    await Promise.all(missing.filter((item) => !isPriority(item)).map(loadOne));
+    if (this.design !== design) return;
+    // Several edits in a row share one capture of the light, which is the slowest step.
+    clearTimeout(this.probeTimer);
+    this.probeTimer = window.setTimeout(() => this.updateProbe(), 300);
+  }
+
+  /** Moves pieces while they are being dragged, without the cost of a full update. */
+  preview(design: Design) {
+    this.design = design;
+    for (const item of design.items) {
+      const model = this.models.get(item.uid);
+      if (model) placeModel(model, item);
+    }
+    this.refreshPieces();
+  }
+
+  private drop(uid: string) {
+    const model = this.models.get(uid);
+    if (!model) return;
+    if (this.focused === model) this.focused = null;
+    this.models.delete(uid);
+    disposeModel(model);
+  }
+
+  private async buildRoom(spec: RoomSpec) {
+    const floor = await this.loadFloor(spec);
+    // A newer room arrived first.
+    if (this.design.room !== spec) return;
+    this.room?.group.removeFromParent();
+    this.room?.dispose();
+    this.room = createRoom(spec, floor);
+    this.scene.add(this.room.group);
+    this.lighting.setRoom(this.room, spec);
+    if (this.isReady && !this.focused) this.moveTo(this.wholeRoom());
+  }
+
+  private refreshPieces() {
+    this.lighting.setLamps(this.lamps());
+    const model = this.selected ? this.models.get(this.selected) : undefined;
+    this.outline.visible = Boolean(model) && this.view !== "explore";
+    if (model) {
+      const { item } = model;
+      const [width, height, depth] = sizeOf(item);
+      this.outline.position.fromArray(item.position).y += height / 2;
+      this.outline.rotation.y = MathUtils.degToRad(item.yaw);
+      this.outline.scale.set(width + 0.02, height + 0.02, depth + 0.02);
+    }
+    this.invalidate();
+  }
+
+  private lamps(): Lamp[] {
+    const up = new Vector3(0, 1, 0);
+    const lamps = this.design.items.flatMap((item) => {
+      const piece = findPiece(item.id)!;
+      const { light } = piece;
+      if (!light) return [];
+      const turn = MathUtils.degToRad(item.yaw);
+      // Lamps made to measure can be taller or shorter than usual.
+      const stretch = sizeOf(item)[1] / piece.size[1];
+      const offset = new Vector3(...light.offset).multiplyScalar(stretch).applyAxisAngle(up, turn);
+      const aim = new Vector3(...(light.aim ?? [0, -1, 0])).applyAxisAngle(up, turn);
+      return [{ light, position: offset.add(new Vector3(...item.position)), aim }];
+    });
+    if (lamps.length) return lamps;
+    // A room without lamps would be black at night.
+    const { depth, height } = this.design.room;
+    const light = { power: 14, angle: 1.3, offset: [0, 0, 0] as Vec3 };
+    return [{ light, position: new Vector3(0, height - 0.1, BACK + depth / 2), aim: new Vector3(0, -1, 0) }];
+  }
+
+  setView(view: View, covered = 0) {
+    this.view = view;
+    this.covered = covered;
+    this.focused = null;
+    const isPlan = view === "plan";
+    this.camera.fov = isPlan ? PLAN_FOV : FOV;
+    this.camera.near = isPlan ? 2 : 0.05;
+    this.camera.far = isPlan ? 200 : 60;
+    this.camera.updateProjectionMatrix();
+    this.refreshPieces();
+    this.moveTo(this.wholeRoom(), true);
+  }
+
+  select(uid: string | null) {
+    this.selected = uid;
+    this.refreshPieces();
+  }
+
+  /** Height of whatever is under a point, for things that stand on furniture. */
+  heightAt(x: number, z: number, uid: string) {
+    const down = new Raycaster(new Vector3(x, this.design.room.height - 0.01, z), new Vector3(0, -1, 0));
+    return this.supportHit(down, uid)?.point.y ?? 0;
+  }
+
+  private supportHit(raycaster: Raycaster, uid: string) {
+    const supports = [...this.models.values()].filter(({ item }) => {
+      const { mount } = findPiece(item.id)!;
+      return item.uid !== uid && (mount === "floor" || mount === "surface");
+    });
+    const normal = new Vector3();
+    return raycaster.intersectObjects(supports.map(({ root }) => root)).find(({ face, object }) => {
+      if (!face) return false;
+      return normal.copy(face.normal).transformDirection(object.matrixWorld).y > 0.6;
+    });
+  }
+
+  /** Image of the current view. Waits for the usual refinement, so as not to flood the graphics card. */
+  async snapshot() {
+    const selected = this.selected;
+    this.select(null);
+    do await new Promise(requestAnimationFrame);
+    while (this.samples < this.maxSamples);
+    // The canvas can only be read in the same task that drew it.
+    this.refiner.presentAverage();
+    const image = await new Promise<Blob | null>((resolve) => this.canvas.toBlob(resolve, "image/png"));
+    if (!this.selected) this.select(selected);
+    return image;
+  }
+
+  async setTime(time: TimeOfDay) {
+    this.lighting.setTime(time);
+    this.isNight = time === "night";
+    this.renderer.toneMappingExposure = this.lighting.exposure;
+    if (!this.isReady) return;
+    // The last image stays on screen until the new light can be drawn without a pause.
+    this.isPaused = true;
+    await this.compile(this.scene);
+    this.isPaused = false;
     this.updateProbe();
   }
 
-  setTime(time: TimeOfDay) {
-    this.lighting.setTime(time);
-    this.renderer.toneMappingExposure = this.lighting.exposure;
-    this.updateProbe();
+  /** Prepares the shaders in the background, instead of freezing the page the first time they are used. */
+  private async compile(object: Object3D) {
+    const start = () => {
+      // Shaders depend on where the image is drawn to.
+      this.refiner.bind();
+      const ready = this.renderer.compileAsync(object, this.camera, this.scene);
+      this.renderer.setRenderTarget(null);
+      return ready;
+    };
+    this.lighting.preview();
+    await start();
+    // Each kind of sample turns on different lights, and that changes the shaders too.
+    // Nobody waits for these: the preview is already on screen meanwhile.
+    this.pending++;
+    this.lighting.sample(SAMPLE_CYCLE - 1);
+    const ambient = start();
+    this.lighting.preview();
+    void ambient.finally(() => this.pending--);
   }
 
   setSurface(surface: Surface) {
@@ -128,17 +348,18 @@ export class Stage {
   }
 
   /** `covered`: share of the width that the interface hides on the right. */
-  focus(id: string | null, covered = 0) {
+  focus(uid: string | null, covered = 0) {
     if (this.focused) setSurface(this.focused, "texture");
-    this.focused = (id && this.models.get(id)) || null;
+    this.focused = (uid && this.models.get(uid)) || null;
     this.covered = covered;
-    this.moveTo(this.focused ? this.closeUp(this.focused) : this.overview());
+    this.moveTo(this.framing());
   }
 
-  private show() {
+  private async start() {
+    await this.compile(this.scene);
     this.isReady = true;
     this.updateProbe();
-    const [position, target] = this.overview();
+    const [position, target] = this.wholeRoom();
     this.camera.position.copy(position);
     this.controls.target.copy(target);
     this.limitControls();
@@ -148,42 +369,77 @@ export class Stage {
 
   /** Captures the light inside the room, so that objects reflect it and light each other. */
   private updateProbe() {
-    if (!this.isReady) return;
+    clearTimeout(this.probeTimer);
+    if (!this.isReady || !this.room) return;
+    const { depth, height } = this.design.room;
+    const centre = new Vector3(0, Math.min(1.45, height / 2), BACK + depth * 0.44);
+    this.outline.visible = false;
+    for (const { root } of this.models.values()) this.setGlow(root);
     this.lighting.preview();
-    const generator = new PMREMGenerator(this.renderer);
     // The second pass already includes the light bounced in the first one.
     for (let bounce = 0; bounce < 2; bounce++) {
-      const next = generator.fromScene(this.scene, 0, 0.1, 30, { position: new Vector3(0, 1.45, 0.7) });
+      const next = this.probeGenerator.fromScene(this.scene, 0, 0.1, 30, { position: centre });
       this.probe?.dispose();
       this.probe = next;
       this.scene.environment = next.texture;
       this.scene.environmentIntensity = 1;
       this.lighting.preview();
     }
-    generator.dispose();
-    this.invalidate();
+    this.refreshPieces();
+  }
+
+  /** Lampshades let some light through at night. */
+  private setGlow(root: Model["root"]) {
+    root.traverse((child) => {
+      if (!child.userData.glow) return;
+      const material = (child as Mesh).material as MeshStandardMaterial;
+      material.emissive.set(child.userData.glow as string);
+      material.emissiveIntensity = this.isNight ? 1.2 : 0;
+    });
+  }
+
+  private framing() {
+    return this.focused ? this.closeUp(this.focused) : this.wholeRoom();
+  }
+
+  private wholeRoom() {
+    if (this.view === "explore") return this.overview();
+    const { width, depth, height } = this.design.room;
+    const aspect = this.camera.aspect * (1 - this.covered);
+    if (this.view === "plan") {
+      const target = new Vector3(0, 0, BACK + depth / 2);
+      const half = Math.max(depth, width / aspect) * 0.57;
+      const distance = half / Math.tan(MathUtils.degToRad(PLAN_FOV) / 2) + height;
+      return [new Vector3(0, distance, target.z + 0.001), target] as [Vector3, Vector3];
+    }
+    const target = new Vector3(0, height * 0.3, BACK + depth * 0.45);
+    const distance = fitDistance(Math.hypot(width, depth, height) / 2, FOV, aspect, 0.95);
+    return [viewDirection(20, 34).multiplyScalar(distance).add(target), target] as [Vector3, Vector3];
   }
 
   private overview(): [Vector3, Vector3] {
     // On narrow screens the sofa sets the framing, not the whole room.
-    const halfWidth = this.camera.aspect < 1 ? 1.35 : 2.35;
+    const room = this.design.room.width * 0.435;
+    const halfWidth = this.camera.aspect < 1 ? Math.min(1.35, room) : room;
     const tangent = Math.tan(MathUtils.degToRad(FOV) / 2) * this.camera.aspect;
-    const distance = MathUtils.clamp(halfWidth / tangent, 3.4, 5.1);
+    const distance = MathUtils.clamp(halfWidth / tangent, 3.4, Math.max(5.1, this.design.room.depth * 0.77));
     return [HOME.direction.clone().multiplyScalar(distance).add(HOME.target), HOME.target.clone()];
   }
 
-  private closeUp({ root, data }: Model): [Vector3, Vector3] {
+  private closeUp({ root, item }: Model): [Vector3, Vector3] {
     const sphere = new Box3().setFromObject(root).getBoundingSphere(new Sphere());
     const isNarrow = this.camera.aspect < 1;
     const distance = Math.max(
       0.28,
       fitDistance(sphere.radius, FOV, this.camera.aspect * (1 - this.covered), isNarrow ? 1 : 1.2),
     );
-    const direction = viewDirection(data.view.azimuth, data.view.elevation);
+    // Side walls would hide a piece seen from its own front, so the angle is relative to the room.
+    const { azimuth, elevation } = findObject(item.id)?.view ?? { azimuth: 20, elevation: 14 };
+    const direction = viewDirection(azimuth, elevation);
     return [direction.multiplyScalar(distance).add(sphere.center), sphere.center];
   }
 
-  private moveTo([position, target]: [Vector3, Vector3]) {
+  private moveTo([position, target]: [Vector3, Vector3], isInstant = false) {
     this.controls.enabled = false;
     // Limits apply to where the camera ends, not to the way there.
     Object.assign(this.controls, {
@@ -198,7 +454,7 @@ export class Stage {
       from: [this.camera.position.clone(), this.controls.target.clone()],
       to: [position, target],
       shift: [this.shift, this.covered / 2],
-      start: this.reducedMotion.matches ? -Infinity : performance.now(),
+      start: isInstant || this.reducedMotion.matches ? -Infinity : performance.now(),
     };
     this.invalidate();
   }
@@ -207,12 +463,27 @@ export class Stage {
     const distance = this.camera.position.distanceTo(this.controls.target);
     const { controls } = this;
     controls.enabled = true;
+    controls.enablePan = this.view !== "explore";
+    controls.enableRotate = this.view !== "plan";
+    if (this.view !== "explore") {
+      controls.minPolarAngle = 0;
+      controls.maxPolarAngle = MathUtils.degToRad(this.view === "plan" ? 0 : 88);
+      controls.minAzimuthAngle = this.view === "plan" ? 0 : -Infinity;
+      controls.maxAzimuthAngle = this.view === "plan" ? 0 : Infinity;
+      controls.minDistance = this.view === "plan" ? distance * 0.3 : 0.8;
+      controls.maxDistance = distance * 1.5;
+      return;
+    }
     controls.minPolarAngle = MathUtils.degToRad(this.focused ? 20 : 62);
     controls.maxPolarAngle = MathUtils.degToRad(this.focused ? 100 : 90);
     controls.minAzimuthAngle = this.focused ? -Infinity : MathUtils.degToRad(-26);
     controls.maxAzimuthAngle = this.focused ? Infinity : MathUtils.degToRad(26);
     controls.minDistance = this.focused ? distance * 0.45 : 1.6;
     controls.maxDistance = this.focused ? distance * 1.6 : Math.max(distance, 5.1);
+  }
+
+  private get isDecorating() {
+    return this.view !== "explore";
   }
 
   private invalidate() {
@@ -231,13 +502,14 @@ export class Stage {
     this.invalidate();
     // Turning the phone or opening the panel changes the framing.
     if (this.isReady && Math.abs(this.camera.aspect / previousAspect - 1) > 0.15) {
-      this.moveTo(this.focused ? this.closeUp(this.focused) : this.overview());
+      this.moveTo(this.framing());
     }
   }
 
   private frame(time: number) {
     const elapsed = time - this.lastFrame;
     this.lastFrame = time;
+    if (this.isPaused) return;
     if (this.travel) this.advanceTravel();
     else this.controls.update();
 
@@ -246,12 +518,14 @@ export class Stage {
       this.keepCameraInside();
       this.scene.environmentIntensity = this.lighting.probe.moving;
       this.refiner.draw(this.scene, this.camera);
-      this.adaptResolution(elapsed);
+      if (this.isMoving) this.adaptPreview(elapsed);
+      this.isMoving = true;
       this.samples = 0;
       this.refiner.reset();
       return;
     }
-    if (this.samples < this.maxSamples) this.refine();
+    this.isMoving = false;
+    if (this.samples < this.maxSamples && !this.pending) this.refine();
   }
 
   /** Adds one sample and shows the average once it is smooth enough. */
@@ -273,7 +547,7 @@ export class Stage {
     camera.quaternion.copy(quaternion);
     camera.updateMatrixWorld();
 
-    if (index >= 15 && (index % 4 === 3 || this.samples === this.maxSamples)) this.refiner.presentAverage();
+    if (index >= 15 && this.samples % SAMPLE_CYCLE === 0) this.refiner.presentAverage();
   }
 
   /** Applies the sideways shift plus an offset in pixels. */
@@ -309,47 +583,135 @@ export class Stage {
   }
 
   private keepCameraInside() {
+    // Decorating is done from outside: the walls facing away from the camera are not drawn.
+    if (this.isDecorating) return;
     const MARGIN = 0.12;
     const { position } = this.camera;
-    position.y = MathUtils.clamp(position.y, MARGIN, ROOM.height - MARGIN);
-    position.z = Math.min(position.z, ROOM.front - MARGIN);
+    position.y = MathUtils.clamp(position.y, MARGIN, this.design.room.height - MARGIN);
     this.camera.updateMatrixWorld();
   }
 
-  /** Lowers the resolution if the device cannot keep up while moving. */
-  private adaptResolution(elapsed: number) {
-    if (elapsed > 1000) return;
-    this.slowFrames = elapsed > 40 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
-    if (this.slowFrames < 12 || this.pixelRatio <= 0.75) return;
-    this.slowFrames = 0;
-    this.pixelRatio = Math.max(0.75, this.pixelRatio * 0.8);
-    this.resize();
+  /** Lowers the resolution of moving images until they are smooth. Still images keep all of it. */
+  private adaptPreview(elapsed: number) {
+    // Longer pauses come from loading, not from drawing.
+    if (elapsed < SMOOTH_FRAME * 1.4 || elapsed > 1000) return;
+    const { previewScale } = this.refiner;
+    // The cost grows with the area. Half steps, so that a single slow frame does not blur the image.
+    const step = Math.max(0.7, Math.sqrt(SMOOTH_FRAME / elapsed));
+    const next = Math.max(MIN_PREVIEW_SCALE, previewScale * ((1 + step) / 2));
+    if (next < previewScale) this.refiner.previewScale = next;
   }
 
   private listenToClicks() {
     const raycaster = new Raycaster();
-    const pick = (event: PointerEvent) => {
+    const aim = (event: PointerEvent) => {
       const bounds = this.canvas.getBoundingClientRect();
       const pointer = new Vector2(
         ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
         1 - ((event.clientY - bounds.top) / bounds.height) * 2,
       );
       raycaster.setFromCamera(pointer, this.camera);
-      const roots = [...this.models.values()].flatMap(({ root, copies }) => [root, ...copies]);
-      return raycaster.intersectObjects(roots)[0]?.object.userData.objectId as string | undefined;
+    };
+    const pick = (event: PointerEvent) => {
+      aim(event);
+      return raycaster.intersectObjects([...this.models.values()].map(({ root }) => root))[0];
     };
 
     let pressed: { x: number; y: number } | null = null;
-    this.canvas.addEventListener("pointerdown", ({ clientX: x, clientY: y }) => (pressed = { x, y }));
-    this.canvas.addEventListener("pointerup", (event) => {
-      const isClick = pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < 6;
-      pressed = null;
-      const id = isClick ? pick(event) : undefined;
-      if (id && id !== this.focused?.data.id) this.events.select(id);
+    /** `grip`: from the point that was pressed to the origin of the piece. */
+    let dragged: { item: Item; grip: Vector3; isMoving: boolean } | null = null;
+    const isFar = (event: PointerEvent) =>
+      pressed !== null && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) >= 6;
+
+    const place = ({ item, grip }: NonNullable<typeof dragged>): Vec3 | null => {
+      const { mount } = findPiece(item.id)!;
+      if (mount === "wall") return this.wallPoint(raycaster, sizeOf(item)[1]);
+      const support = mount === "surface" ? this.supportHit(raycaster, item.uid) : undefined;
+      if (support) return support.point.toArray() as Vec3;
+      const height = mount === "surface" ? 0 : item.position[1] + grip.y;
+      const point = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -height), new Vector3());
+      // Close to the horizon the point runs away.
+      if (!point || point.length() > 40) return null;
+      return mount === "surface"
+        ? [point.x, 0, point.z]
+        : [point.x - grip.x, item.position[1], point.z - grip.z];
+    };
+
+    let hovered: PointerEvent | null = null;
+    const updateCursor = () => {
+      const uid = pick(hovered!)?.object.userData.uid as string | undefined;
+      hovered = null;
+      const isMovable = this.isDecorating && uid !== undefined && uid === this.selected;
+      this.canvas.style.cursor = isMovable ? "move" : uid ? "pointer" : "grab";
+    };
+
+    this.canvas.addEventListener("pointerdown", (event) => {
+      if (!event.isPrimary || event.button !== 0) {
+        // A second finger zooms: it must not drag the piece as well.
+        dragged = null;
+        this.controls.enabled = !this.travel;
+        return;
+      }
+      pressed = { x: event.clientX, y: event.clientY };
+      if (!this.isDecorating || this.travel) return;
+      const hit = pick(event);
+      const uid = hit?.object.userData.uid as string | undefined;
+      // Only the selected piece moves, so turning the room never drags furniture by accident.
+      if (!hit || !uid || uid !== this.selected) return;
+      const { item } = this.models.get(uid)!;
+      dragged = { item, grip: hit.point.clone().sub(new Vector3(...item.position)), isMoving: false };
+      this.controls.enabled = false;
+      this.canvas.setPointerCapture(event.pointerId);
     });
-    if (this.isTouch) return;
     this.canvas.addEventListener("pointermove", (event) => {
-      if (event.buttons === 0) this.canvas.style.cursor = pick(event) ? "pointer" : "grab";
+      if (dragged && (dragged.isMoving || isFar(event))) {
+        dragged.isMoving = true;
+        aim(event);
+        const position = place(dragged);
+        if (position) this.events.drag(dragged.item.uid, position);
+        return;
+      }
+      if (this.isTouch || event.buttons !== 0) return;
+      // Mice report far more moves than frames are drawn.
+      if (!hovered) requestAnimationFrame(updateCursor);
+      hovered = event;
     });
+    const release = (event: PointerEvent) => {
+      const wasMoving = dragged?.isMoving;
+      const isClick = pressed && !isFar(event);
+      if (dragged) this.controls.enabled = true;
+      dragged = pressed = null;
+      if (wasMoving) this.events.drop();
+      else if (isClick && event.type === "pointerup")
+        this.events.select((pick(event)?.object.userData.uid as string | undefined) ?? null);
+    };
+    this.canvas.addEventListener("pointerup", release);
+    this.canvas.addEventListener("pointercancel", release);
+  }
+
+  /** Point of the visible walls under the pointer, for things that hang. */
+  private wallPoint(raycaster: Raycaster, height: number): Vec3 | null {
+    const { left, right, back, front } = roomBounds(this.design.room);
+    const { ray } = raycaster;
+    if (this.view === "plan") {
+      const point = ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
+      const model = this.models.get(this.selected!);
+      return point && [point.x, model?.item.position[1] ?? 1.3, point.z];
+    }
+    const walls = [
+      new Plane(new Vector3(0, 0, 1), -back),
+      new Plane(new Vector3(0, 0, -1), front),
+      new Plane(new Vector3(1, 0, 0), -left),
+      new Plane(new Vector3(-1, 0, 0), right),
+    ];
+    // Walls seen from behind are not drawn, so they cannot be used either.
+    const points = walls
+      .filter(({ normal }) => normal.dot(ray.direction) < 0)
+      .flatMap((plane) => ray.intersectPlane(plane, new Vector3()) ?? []);
+    const nearest = points.sort((a, b) => a.distanceTo(ray.origin) - b.distanceTo(ray.origin));
+    const inside = nearest.find(
+      ({ x, z }) => x > left - 0.01 && x < right + 0.01 && z > back - 0.01 && z < front + 0.01,
+    );
+    return inside ? [inside.x, inside.y - height / 2, inside.z] : null;
   }
 }

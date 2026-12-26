@@ -1,23 +1,61 @@
-export interface HomeObject {
-  /** File name in /public/models and URL hash (#sofa-02). */
+export type Vec3 = [x: number, y: number, z: number];
+
+export const CATEGORIES = {
+  textiles: "Textiles",
+  asientos: "Asientos",
+  camas: "Camas",
+  mesas: "Mesas",
+  almacenaje: "Almacenaje",
+  iluminacion: "Iluminación",
+  decoracion: "Decoración",
+} as const;
+export type Category = keyof typeof CATEGORIES;
+
+/** What holds the piece: it decides where it can be moved. */
+export type Mount = "floor" | "surface" | "wall" | "ceiling";
+
+export interface Light {
+  power: number;
+  angle: number;
+  /** From the bottom centre of the piece, in metres. */
+  offset: Vec3;
+  /** Direction of the light. Default: straight down. */
+  aim?: Vec3;
+  /** Draws the bulb, for models that do not include it. */
+  bulb?: boolean;
+}
+
+interface CatalogBase {
   id: string;
   name: string;
+  category: Category;
+  mount: Mount;
+  /** Width, height and depth in metres, seen from the front. */
+  size: Vec3;
+  light?: Light;
+}
+
+/** Piece with a scanned or modelled .glb. */
+export interface HomeObject extends CatalogBase {
+  /** `id` is the file name in /public/models and the URL hash (#sofa-02). */
   description: string;
   /** Poly Haven asset the model comes from. */
   asset: string;
   author: string;
-  /** Bottom centre of the model, in metres. */
-  position: [x: number, y: number, z: number];
-  /** Rotation around the vertical axis, in degrees. */
-  yaw?: number;
-  /** Places where the same model is repeated. */
-  copies?: { position: [x: number, y: number, z: number]; yaw: number }[];
-  /** Which side of the bounding box `position` refers to. Default: bottom. */
-  anchor?: "bottom" | "top";
+  /** Degrees that make the front of the model face the front of the room (+z). */
+  turn?: number;
   /** Close-up camera: degrees around the object (0 = from the front of the room) and above it. */
   view: { azimuth: number; elevation: number };
   /** Large pieces that must be ready before the scene is shown. */
   priority?: boolean;
+}
+
+/** Piece that the program builds itself, to any size and colour. */
+export interface CustomObject extends CatalogBase {
+  min: Vec3;
+  max: Vec3;
+  colors: string[];
+  colorNames: string[];
 }
 
 export const objects: HomeObject[] = [
@@ -27,7 +65,9 @@ export const objects: HomeObject[] = [
     description: "Tapizado con costuras y pliegues en relieve. El tejido se aprecia al acercarse.",
     asset: "sofa_02",
     author: "Kirill Sannikov",
-    position: [0, 0, -1.62],
+    category: "asientos",
+    mount: "floor",
+    size: [1.807, 0.71, 0.818],
     view: { azimuth: 24, elevation: 14 },
     priority: true,
   },
@@ -37,7 +77,9 @@ export const objects: HomeObject[] = [
     description: "Cuatro cojines con telas distintas y arrugas modeladas.",
     asset: "throw_pillows_01",
     author: "Serhii Khromov",
-    position: [0, 0.41, -1.64],
+    category: "decoracion",
+    mount: "surface",
+    size: [0.94, 0.45, 0.452],
     view: { azimuth: -18, elevation: 18 },
   },
   {
@@ -46,8 +88,9 @@ export const objects: HomeObject[] = [
     description: "Butaca de estilo años cincuenta con estructura de madera y asiento acolchado.",
     asset: "mid_century_lounge_chair",
     author: "Kuutti Siitonen",
-    position: [1.95, 0, -0.5],
-    yaw: -52,
+    category: "asientos",
+    mount: "floor",
+    size: [1.009, 1.169, 1.19],
     view: { azimuth: -38, elevation: 16 },
     priority: true,
   },
@@ -57,8 +100,10 @@ export const objects: HomeObject[] = [
     description: "Mesa baja de madera. El barniz refleja la luz de la ventana.",
     asset: "modern_coffee_table_01",
     author: "Amin",
-    position: [0, 0.012, -0.35],
-    yaw: 90,
+    category: "mesas",
+    mount: "floor",
+    size: [1.202, 0.39, 0.6],
+    turn: 90,
     view: { azimuth: 28, elevation: 24 },
     priority: true,
   },
@@ -68,8 +113,9 @@ export const objects: HomeObject[] = [
     description: "Tablero con las 32 piezas talladas, cada una con su propia forma.",
     asset: "chess_set",
     author: "Riley Queen",
-    position: [-0.24, 0.402, -0.35],
-    yaw: 12,
+    category: "decoracion",
+    mount: "surface",
+    size: [0.553, 0.112, 0.553],
     view: { azimuth: 24, elevation: 30 },
   },
   {
@@ -78,7 +124,9 @@ export const objects: HomeObject[] = [
     description: "Cuenco torneado, con la veta y las marcas de uso.",
     asset: "wooden_bowl_01",
     author: "Oliver Harries",
-    position: [0.38, 0.402, -0.33],
+    category: "decoracion",
+    mount: "surface",
+    size: [0.313, 0.094, 0.309],
     view: { azimuth: -20, elevation: 32 },
   },
   {
@@ -87,7 +135,9 @@ export const objects: HomeObject[] = [
     description: "Escaneada de una manzana real, con las motas y el brillo de la piel.",
     asset: "food_apple_01",
     author: "Oliver Harries",
-    position: [0.38, 0.43, -0.33],
+    category: "decoracion",
+    mount: "surface",
+    size: [0.098, 0.085, 0.096],
     view: { azimuth: -24, elevation: 34 },
   },
   {
@@ -96,8 +146,9 @@ export const objects: HomeObject[] = [
     description: "Mesa auxiliar de madera con el canto desgastado.",
     asset: "side_table_01",
     author: "James Ray Cock",
-    position: [1.32, 0, -1.72],
-    copies: [{ position: [-2.28, 0, 0.55], yaw: 90 }],
+    category: "mesas",
+    mount: "floor",
+    size: [0.55, 0.551, 0.45],
     view: { azimuth: 18, elevation: 18 },
     priority: true,
   },
@@ -107,7 +158,10 @@ export const objects: HomeObject[] = [
     description: "Flexo articulado de metal. De noche ilumina la mesa auxiliar.",
     asset: "desk_lamp_arm_01",
     author: "Yann Kervran y Kuutti Siitonen",
-    position: [1.36, 0.55, -1.78],
+    category: "iluminacion",
+    mount: "surface",
+    size: [0.202, 0.893, 0.614],
+    light: { power: 5, angle: 0.95, offset: [-0.06, 0.65, 0.16], aim: [-0.1, -0.7, 0.12] },
     view: { azimuth: 26, elevation: 10 },
   },
   {
@@ -116,8 +170,9 @@ export const objects: HomeObject[] = [
     description: "Despertador mecánico de campanas, con el metal rayado.",
     asset: "alarm_clock_01",
     author: "Yann Kervran y James Ray Cock",
-    position: [1.18, 0.55, -1.56],
-    yaw: 10,
+    category: "decoracion",
+    mount: "surface",
+    size: [0.132, 0.174, 0.067],
     view: { azimuth: 14, elevation: 10 },
   },
   {
@@ -126,8 +181,10 @@ export const objects: HomeObject[] = [
     description: "Estantería abierta de madera con cuatro baldas.",
     asset: "wooden_display_shelves_01",
     author: "James Ray Cock",
-    position: [-1.8, 0, -2],
-    yaw: -90,
+    category: "almacenaje",
+    mount: "floor",
+    size: [1.078, 1.556, 0.371],
+    turn: -90,
     view: { azimuth: 20, elevation: 8 },
     priority: true,
   },
@@ -137,7 +194,9 @@ export const objects: HomeObject[] = [
     description: "Tomos encuadernados, con el lomo gastado y las hojas marcadas.",
     asset: "book_encyclopedia_set_01",
     author: "John Malcolm",
-    position: [-2.04, 1.54, -2],
+    category: "decoracion",
+    mount: "surface",
+    size: [0.551, 0.237, 0.163],
     view: { azimuth: 16, elevation: 8 },
   },
   {
@@ -146,8 +205,9 @@ export const objects: HomeObject[] = [
     description: "Cámara analógica con la óptica, los diales y la correa modelados.",
     asset: "Camera_01",
     author: "Rajil Jose Macatangay",
-    position: [-1.54, 1.17, -1.96],
-    yaw: 15,
+    category: "decoracion",
+    mount: "surface",
+    size: [0.214, 0.078, 0.263],
     view: { azimuth: 20, elevation: 12 },
   },
   {
@@ -156,8 +216,9 @@ export const objects: HomeObject[] = [
     description: "Reproductor portátil con botones y rejilla de altavoz.",
     asset: "cassette_player",
     author: "Oday Abuzaeed",
-    position: [-2.06, 1.17, -1.96],
-    yaw: 8,
+    category: "decoracion",
+    mount: "surface",
+    size: [0.129, 0.237, 0.049],
     view: { azimuth: 16, elevation: 8 },
   },
   {
@@ -166,7 +227,9 @@ export const objects: HomeObject[] = [
     description: "Jarrón de cerámica esmaltada con pequeñas irregularidades.",
     asset: "ceramic_vase_02",
     author: "James Ray Cock",
-    position: [-1.5, 1.54, -2],
+    category: "decoracion",
+    mount: "surface",
+    size: [0.218, 0.309, 0.218],
     view: { azimuth: 18, elevation: 4 },
   },
   {
@@ -175,7 +238,9 @@ export const objects: HomeObject[] = [
     description: "Planta de interior en maceta de barro.",
     asset: "potted_plant_04",
     author: "James Ray Cock",
-    position: [-2.06, 0.79, -1.98],
+    category: "decoracion",
+    mount: "surface",
+    size: [0.168, 0.267, 0.185],
     view: { azimuth: 18, elevation: 6 },
   },
   {
@@ -184,7 +249,9 @@ export const objects: HomeObject[] = [
     description: "Planta de hoja ancha. Cada hoja es geometría, no una imagen plana.",
     asset: "potted_plant_02",
     author: "Rico Cilliers",
-    position: [2.22, 0, -1.78],
+    category: "decoracion",
+    mount: "floor",
+    size: [0.701, 0.841, 0.657],
     view: { azimuth: -24, elevation: 14 },
   },
   {
@@ -193,8 +260,9 @@ export const objects: HomeObject[] = [
     description: "Televisor de tubo con carcasa de plástico y pantalla curva.",
     asset: "Television_01",
     author: "Gabriel Radić",
-    position: [-2.28, 0.55, 0.55],
-    yaw: 74,
+    category: "decoracion",
+    mount: "surface",
+    size: [0.6, 0.457, 0.471],
     view: { azimuth: 40, elevation: 10 },
   },
   {
@@ -203,7 +271,9 @@ export const objects: HomeObject[] = [
     description: "Lámina enmarcada en madera. El cristal refleja la habitación.",
     asset: "hanging_picture_frame_02",
     author: "James Ray Cock",
-    position: [0, 1.35, -2.18],
+    category: "decoracion",
+    mount: "wall",
+    size: [0.752, 0.5, 0.033],
     view: { azimuth: 14, elevation: 2 },
   },
   {
@@ -212,10 +282,289 @@ export const objects: HomeObject[] = [
     description: "Lámpara colgante. De noche es la luz principal del salón.",
     asset: "modern_ceiling_lamp_01",
     author: "James Ray Cock",
-    position: [0, 3, -0.35],
-    anchor: "top",
+    category: "iluminacion",
+    mount: "ceiling",
+    size: [0.432, 0.952, 0.432],
+    light: { power: 26, angle: 1.25, offset: [0, 0.112, 0], bulb: true },
     view: { azimuth: 22, elevation: -8 },
   },
 ];
 
+export const customObjects: CustomObject[] = [
+  {
+    id: "rug",
+    name: "Alfombra",
+    category: "textiles",
+    mount: "floor",
+    size: [2.5, 0.012, 1.8],
+    min: [0.5, 0.012, 0.4],
+    max: [6, 0.012, 6],
+    colors: ["#c9bdaa", "#8a6f58"],
+    colorNames: ["Fondo", "Dibujo"],
+  },
+  {
+    id: "cushion",
+    name: "Cojín",
+    category: "textiles",
+    mount: "surface",
+    size: [0.45, 0.42, 0.2],
+    min: [0.3, 0.28, 0.12],
+    max: [0.7, 0.6, 0.3],
+    colors: ["#c9774f"],
+    colorNames: ["Tela"],
+  },
+  {
+    id: "sofa",
+    name: "Sofá",
+    category: "asientos",
+    mount: "floor",
+    size: [2, 0.82, 0.9],
+    min: [1.2, 0.65, 0.7],
+    max: [3.4, 1.1, 1.15],
+    colors: ["#8b8f8c", "#4a3a2e"],
+    colorNames: ["Tapizado", "Patas"],
+  },
+  {
+    id: "armchair",
+    name: "Butaca",
+    category: "asientos",
+    mount: "floor",
+    size: [0.85, 0.85, 0.85],
+    min: [0.65, 0.65, 0.65],
+    max: [1.2, 1.15, 1.1],
+    colors: ["#7d8a78", "#4a3a2e"],
+    colorNames: ["Tapizado", "Patas"],
+  },
+  {
+    id: "chair",
+    name: "Silla",
+    category: "asientos",
+    mount: "floor",
+    size: [0.46, 0.88, 0.52],
+    min: [0.38, 0.75, 0.4],
+    max: [0.65, 1.2, 0.65],
+    colors: ["#b9ab97", "#8a6a4d"],
+    colorNames: ["Asiento", "Madera"],
+  },
+  {
+    id: "pouf",
+    name: "Puf",
+    category: "asientos",
+    mount: "floor",
+    size: [0.6, 0.42, 0.5],
+    min: [0.35, 0.3, 0.35],
+    max: [1.6, 0.55, 0.9],
+    colors: ["#a58d73", "#4a3a2e"],
+    colorNames: ["Tapizado", "Patas"],
+  },
+  {
+    id: "bed",
+    name: "Cama",
+    category: "camas",
+    mount: "floor",
+    size: [1.5, 1.05, 2.05],
+    min: [0.8, 0.7, 1.8],
+    max: [2.2, 1.6, 2.3],
+    colors: ["#8d9aa5", "#8a6a4d"],
+    colorNames: ["Ropa de cama", "Madera"],
+  },
+  {
+    id: "table",
+    name: "Mesa",
+    category: "mesas",
+    mount: "floor",
+    size: [1.4, 0.75, 0.8],
+    min: [0.5, 0.6, 0.45],
+    max: [2.8, 0.95, 1.3],
+    colors: ["#a98259", "#8a6a4d"],
+    colorNames: ["Tablero", "Patas"],
+  },
+  {
+    id: "coffee-table",
+    name: "Mesa de centro",
+    category: "mesas",
+    mount: "floor",
+    size: [1.1, 0.42, 0.6],
+    min: [0.45, 0.3, 0.4],
+    max: [1.6, 0.55, 1.1],
+    colors: ["#a98259", "#8a6a4d"],
+    colorNames: ["Tablero", "Patas"],
+  },
+  {
+    id: "nightstand",
+    name: "Mesita de noche",
+    category: "mesas",
+    mount: "floor",
+    size: [0.45, 0.55, 0.4],
+    min: [0.3, 0.4, 0.3],
+    max: [0.75, 0.75, 0.55],
+    colors: ["#cbb393", "#8a6a4d"],
+    colorNames: ["Cajones", "Estructura"],
+  },
+  {
+    id: "drawers",
+    name: "Cómoda",
+    category: "almacenaje",
+    mount: "floor",
+    size: [1, 0.85, 0.45],
+    min: [0.5, 0.6, 0.35],
+    max: [2.2, 1.4, 0.6],
+    colors: ["#cbb393", "#8a6a4d"],
+    colorNames: ["Cajones", "Estructura"],
+  },
+  {
+    id: "sideboard",
+    name: "Mueble bajo",
+    category: "almacenaje",
+    mount: "floor",
+    size: [1.8, 0.5, 0.42],
+    min: [0.8, 0.35, 0.3],
+    max: [3, 0.9, 0.6],
+    colors: ["#cbb393", "#8a6a4d"],
+    colorNames: ["Puertas", "Estructura"],
+  },
+  {
+    id: "bookcase",
+    name: "Librería",
+    category: "almacenaje",
+    mount: "floor",
+    size: [0.9, 1.9, 0.32],
+    min: [0.4, 0.7, 0.22],
+    max: [3.2, 2.6, 0.5],
+    colors: ["#cbb393", "#e6dccb"],
+    colorNames: ["Baldas", "Fondo"],
+  },
+  {
+    id: "wardrobe",
+    name: "Armario",
+    category: "almacenaje",
+    mount: "floor",
+    size: [1.5, 2.2, 0.6],
+    min: [0.5, 1.4, 0.4],
+    max: [4, 3, 0.8],
+    colors: ["#ece7dd", "#d8d1c4"],
+    colorNames: ["Puertas", "Estructura"],
+  },
+  {
+    id: "ceiling-lamp",
+    name: "Lámpara de techo",
+    category: "iluminacion",
+    mount: "ceiling",
+    size: [0.45, 0.9, 0.45],
+    min: [0.2, 0.4, 0.2],
+    max: [0.9, 1.5, 0.9],
+    colors: ["#e8dcc6", "#2b2826"],
+    colorNames: ["Pantalla", "Cable"],
+    light: { power: 26, angle: 1.25, offset: [0, 0.14, 0], bulb: true },
+  },
+  {
+    id: "floor-lamp",
+    name: "Lámpara de pie",
+    category: "iluminacion",
+    mount: "floor",
+    size: [0.42, 1.6, 0.42],
+    min: [0.25, 1, 0.25],
+    max: [0.7, 2.1, 0.7],
+    colors: ["#e8dcc6", "#2b2826"],
+    colorNames: ["Pantalla", "Pie"],
+    light: { power: 14, angle: 1.1, offset: [0, 1.42, 0], bulb: true },
+  },
+  {
+    id: "table-lamp",
+    name: "Lámpara de mesa",
+    category: "iluminacion",
+    mount: "surface",
+    size: [0.28, 0.48, 0.28],
+    min: [0.16, 0.28, 0.16],
+    max: [0.5, 0.8, 0.5],
+    colors: ["#e8dcc6", "#2b2826"],
+    colorNames: ["Pantalla", "Pie"],
+    light: { power: 5, angle: 1.1, offset: [0, 0.36, 0], bulb: true },
+  },
+  {
+    id: "wall-lamp",
+    name: "Aplique",
+    category: "iluminacion",
+    mount: "wall",
+    size: [0.18, 0.26, 0.2],
+    min: [0.12, 0.16, 0.14],
+    max: [0.4, 0.5, 0.3],
+    colors: ["#e8dcc6", "#2b2826"],
+    colorNames: ["Pantalla", "Soporte"],
+    light: { power: 5, angle: 1.1, offset: [0, 0.13, 0.03], bulb: true },
+  },
+  {
+    id: "tv",
+    name: "Televisor",
+    category: "decoracion",
+    mount: "surface",
+    size: [1.1, 0.68, 0.2],
+    min: [0.45, 0.3, 0.05],
+    max: [2.2, 1.35, 0.3],
+    colors: [],
+    colorNames: [],
+  },
+  {
+    id: "picture",
+    name: "Cuadro",
+    category: "decoracion",
+    mount: "wall",
+    size: [0.7, 0.5, 0.03],
+    min: [0.15, 0.15, 0.03],
+    max: [3, 2.4, 0.03],
+    colors: ["#d9b88f", "#2b2826"],
+    colorNames: ["Lámina", "Marco"],
+  },
+  {
+    id: "mirror",
+    name: "Espejo",
+    category: "decoracion",
+    mount: "wall",
+    size: [0.6, 0.9, 0.03],
+    min: [0.25, 0.25, 0.03],
+    max: [2, 2.2, 0.03],
+    colors: ["#a98259"],
+    colorNames: ["Marco"],
+  },
+  {
+    id: "plant",
+    name: "Planta",
+    category: "decoracion",
+    mount: "floor",
+    size: [0.7, 1.2, 0.7],
+    min: [0.25, 0.4, 0.25],
+    max: [1.3, 2.3, 1.3],
+    colors: ["#4f7a45", "#b0785a"],
+    colorNames: ["Hojas", "Maceta"],
+  },
+  {
+    id: "small-plant",
+    name: "Planta pequeña",
+    category: "decoracion",
+    mount: "surface",
+    size: [0.26, 0.36, 0.26],
+    min: [0.12, 0.18, 0.12],
+    max: [0.5, 0.7, 0.5],
+    colors: ["#5d8a4f", "#d9d2c6"],
+    colorNames: ["Hojas", "Maceta"],
+  },
+  {
+    id: "vase",
+    name: "Jarrón",
+    category: "decoracion",
+    mount: "surface",
+    size: [0.17, 0.3, 0.17],
+    min: [0.08, 0.12, 0.08],
+    max: [0.4, 0.7, 0.4],
+    colors: ["#dfe3e2"],
+    colorNames: ["Esmalte"],
+  },
+];
+
+export const catalog: (HomeObject | CustomObject)[] = [...customObjects, ...objects];
+
 export const findObject = (id: string) => objects.find((object) => object.id === id);
+export const findPiece = (id: string) => catalog.find((piece) => piece.id === id);
+/** Tells apart the scanned models from the pieces built to measure with the same name. */
+export const nameOf = (piece: HomeObject | CustomObject) =>
+  "asset" in piece ? `${piece.name} (modelo)` : piece.name;

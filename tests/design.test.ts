@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import { salon, studio } from "../src/data/salon";
+import { createItem, emptyDesign, History, parseDesign, sizeOf } from "../src/design/design";
+import type { Design, Item } from "../src/design/design";
+import { footprint, removeItem, roomBounds, settle, updateItem, updateRoom } from "../src/design/placement";
+
+const find = (design: Design, id: string) => design.items.find((item) => item.id === id)!;
+const withItems = (...items: Item[]): Design => ({ ...emptyDesign(), items });
+
+describe("proyecto", () => {
+  it.each([salon, studio])("se guarda y se recupera igual", (design) => {
+    expect(parseDesign(JSON.stringify(design))).toEqual(design);
+  });
+
+  const change = (edit: (design: any) => void) => {
+    const design = structuredClone(salon);
+    edit(design);
+    return JSON.stringify(design);
+  };
+  it.each([
+    ["texto que no es JSON", "{"],
+    ["otra versión", change((d) => (d.version = 2))],
+    ["una sala sin fondo", change((d) => (d.room.depth = 0))],
+    ["una sala con medidas nulas", change((d) => (d.room.width = null))],
+    ["un suelo desconocido", change((d) => (d.room.floor = "constructor"))],
+    ["un mueble desconocido", change((d) => (d.items[1].id = "../../x"))],
+    ["un identificador repetido", change((d) => (d.items[1].uid = d.items[0].uid))],
+    ["una imagen remota", change((d) => (d.items[0].image = "https://example.com/a.png"))],
+    ["un color que no lo es", change((d) => (d.items[0].colors = ["red", "url(x)"]))],
+    ["una posición incompleta", change((d) => (d.items[0].position = [0, 0]))],
+  ])("rechaza %s", (_, text) => {
+    expect(parseDesign(text)).toBeNull();
+  });
+
+  it("deshace, rehace y descarta lo rehecho al cambiar", () => {
+    const [a, b, c] = [emptyDesign(), emptyDesign(), emptyDesign()];
+    const history = new History(a);
+    history.commit(b);
+    history.undo();
+    expect(history.current).toBe(a);
+    history.redo();
+    expect(history.current).toBe(b);
+    history.undo();
+    history.commit(c);
+    expect(history.canRedo).toBe(false);
+    expect(history.current).toBe(c);
+  });
+});
+
+describe("colocación", () => {
+  const { room } = emptyDesign();
+
+  it("no deja salir un mueble de la sala, tampoco girado", () => {
+    const sofa = settle(createItem("sofa-02", [50, 3, -50], { yaw: 45 }), room);
+    const bounds = roomBounds(room);
+    expect(sofa.position[0] + footprint(sofa).x).toBeCloseTo(bounds.right);
+    expect(sofa.position[2] - footprint(sofa).z).toBeCloseTo(bounds.back);
+    expect(sofa.position[1]).toBe(0);
+  });
+
+  it("pega el cuadro a la pared más cercana", () => {
+    const picture = settle(createItem("picture", [-1.9, 1.4, 0]), room);
+    expect(picture.yaw).toBe(90);
+    expect(picture.position[0]).toBeCloseTo(-room.width / 2, 1);
+  });
+
+  it("cuelga la lámpara del techo", () => {
+    const lamp = settle(createItem("modern-ceiling-lamp-01", [0, 0, 0]), room);
+    expect(lamp.position[1] + sizeOf(lamp)[1]).toBeCloseTo(room.height);
+  });
+
+  it("al mover y girar una mesa se lleva lo que tiene encima", () => {
+    const table = createItem("table", [0, 0, 0]);
+    const vase = createItem("vase", [0.4, 0.75, 0]);
+    const chair = createItem("chair", [0, 0, 1]);
+    const moved = updateItem(withItems(table, vase, chair), { ...table, position: [0.5, 0, 0.5], yaw: 90 });
+    const { position } = find(moved, "vase");
+    expect(position.map((n) => +n.toFixed(3))).toEqual([0.5, 0.75, 0.1]);
+    expect(find(moved, "chair")).toBe(chair);
+  });
+
+  it("al cambiar el tamaño de la mesa lo de encima sigue apoyado", () => {
+    const table = createItem("table", [0, 0, 0]);
+    const vase = createItem("vase", [0.4, 0.75, 0]);
+    const grown = updateItem(withItems(table, vase), { ...table, size: [1.4, 0.9, 0.8] });
+    expect(find(grown, "vase").position[1]).toBeCloseTo(0.9);
+  });
+
+  it("al quitar la mesa lo de encima baja al suelo", () => {
+    const table = createItem("table", [0, 0, 0]);
+    const vase = createItem("vase", [0.4, 0.75, 0]);
+    const { items } = removeItem(withItems(table, vase), table.uid);
+    expect(items).toHaveLength(1);
+    expect(items[0]!.position[1]).toBe(0);
+  });
+
+  it("al quitar una mesa lo que también sostiene otra no se cae", () => {
+    const [table, copy] = [createItem("table", [0, 0, 0]), createItem("table", [0.3, 0, 0])];
+    const vase = createItem("vase", [0.2, 0.75, 0]);
+    expect(find(removeItem(withItems(table, copy, vase), copy.uid), "vase")).toBe(vase);
+  });
+
+  it("al encoger la sala todo queda dentro", () => {
+    const small = { ...salon.room, width: 4, depth: 4, height: 2.4 };
+    const bounds = roomBounds(small);
+    const { items } = updateRoom(salon, small);
+    expect(items).toHaveLength(salon.items.length);
+    for (const item of items) {
+      const half = footprint(item);
+      expect(item.position[0] - half.x).toBeGreaterThan(bounds.left - 0.01);
+      expect(item.position[0] + half.x).toBeLessThan(bounds.right + 0.01);
+      expect(item.position[2] + half.z).toBeLessThan(bounds.front + 0.01);
+      expect(item.position[1] + sizeOf(item)[1]).toBeLessThan(2.41);
+    }
+  });
+
+  it("al agrandar la sala los cuadros siguen en su pared", () => {
+    const picture = settle(createItem("picture", [1.99, 1.4, 0]), room);
+    const { items } = updateRoom(withItems(picture), { ...room, width: 9 });
+    expect(items[0]!.position[0]).toBeCloseTo(4.5, 1);
+    expect(items[0]!.yaw).toBe(270);
+  });
+});
