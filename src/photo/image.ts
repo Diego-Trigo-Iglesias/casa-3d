@@ -34,11 +34,16 @@ export const openImage = async (file: File, limit: number) => {
 
 export const toPhoto = (canvas: HTMLCanvasElement) => canvas.toDataURL("image/jpeg", 0.85);
 
-export const crop = (source: HTMLCanvasElement, { xmin, ymin, xmax, ymax }: Box) => {
+/** `limit`: longest side of the result, in pixels. */
+export const crop = (source: HTMLCanvasElement, { xmin, ymin, xmax, ymax }: Box, limit = Infinity) => {
+  const [width, height] = [xmax - xmin, ymax - ymin];
+  const scale = Math.min(1, limit / Math.max(width, height));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(xmax - xmin));
-  canvas.height = Math.max(1, Math.round(ymax - ymin));
-  canvas.getContext("2d")!.drawImage(source, -xmin, -ymin);
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d")!;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(source, xmin, ymin, width, height, 0, 0, canvas.width, canvas.height);
   return toPhoto(canvas);
 };
 

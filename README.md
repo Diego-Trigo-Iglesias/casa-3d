@@ -21,6 +21,7 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 - Put your own image on a rug or a picture.
 - Start with an empty room made to measure and give each wall its own colour.
 - Add an article from its photo: Casa 3D suggests what it is, takes its colours and builds a similar piece with the measurements you give.
+- Keep those articles in "Mis artículos" to use them in other rooms.
 - Change the floor and the size of the room.
 - Switch between the 3D view, the floor plan, day and night.
 - Undo and redo, download a picture, or export the project to a file. The room is also saved in the browser.
