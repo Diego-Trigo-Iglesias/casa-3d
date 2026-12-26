@@ -273,7 +273,11 @@ planButton.addEventListener("click", () => setView(planButton.getAttribute("aria
 get("undo").addEventListener("click", () => travel("undo"));
 get("redo").addEventListener("click", () => travel("redo"));
 get("open-start").addEventListener("click", openStart);
-get("start-empty").addEventListener("click", () => begin(emptyDesign()));
+get("start-empty").addEventListener("click", () => {
+  begin(emptyDesign());
+  // An empty room starts by its size and its colours.
+  editor?.openTab("room");
+});
 get("start-salon").addEventListener("click", () => {
   startDialog.close();
   editor?.select(null);

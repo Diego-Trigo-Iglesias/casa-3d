@@ -249,6 +249,11 @@ a {
   outline-offset: 2px;
 }
 
+.walls .button {
+  width: 100%;
+  margin-top: 8px;
+}
+
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -526,13 +531,15 @@ dialog.wide {
   accent-color: var(--accent);
 }
 
-.found {
+.found,
+.walls {
   min-width: 0;
   padding: 0;
   border: 0;
 }
 
-.found legend {
+.found legend,
+.walls legend {
   padding: 0 0 8px;
   font-weight: 600;
 }

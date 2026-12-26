@@ -146,7 +146,7 @@ export class Stage {
   async show(design: Design) {
     const previous = this.design as Design | undefined;
     this.design = design;
-    if (!this.room || design.room !== previous?.room) await this.buildRoom(design.room);
+    if (!this.room || design.room !== previous?.room) await this.buildRoom(design.room, previous?.room);
     if (this.design !== design) return;
 
     const missing: Item[] = [];
@@ -214,7 +214,7 @@ export class Stage {
     disposeModel(model);
   }
 
-  private async buildRoom(spec: RoomSpec) {
+  private async buildRoom(spec: RoomSpec, previous?: RoomSpec) {
     const floor = await this.loadFloor(spec);
     // A newer room arrived first.
     if (this.design.room !== spec) return;
@@ -223,7 +223,10 @@ export class Stage {
     this.room = createRoom(spec, floor);
     this.scene.add(this.room.group);
     this.lighting.setRoom(this.room, spec);
-    if (this.isReady && !this.focused) this.moveTo(this.wholeRoom());
+    // A change of colour leaves the camera where the person put it.
+    const isSameSize =
+      previous?.width === spec.width && previous.depth === spec.depth && previous.height === spec.height;
+    if (this.isReady && !this.focused && !isSameSize) this.moveTo(this.wholeRoom());
   }
 
   private refreshPieces() {
@@ -413,7 +416,9 @@ export class Stage {
       return [new Vector3(0, distance, target.z + 0.001), target] as [Vector3, Vector3];
     }
     const target = new Vector3(0, height * 0.3, BACK + depth * 0.45);
-    const distance = fitDistance(Math.hypot(width, depth, height) / 2, FOV, aspect, 0.95);
+    // On narrow views, such as a tablet beside the panel, the corners would be cut off.
+    const margin = aspect < 1.1 ? 1.08 : 0.95;
+    const distance = fitDistance(Math.hypot(width, depth, height) / 2, FOV, aspect, margin);
     return [viewDirection(20, 34).multiplyScalar(distance).add(target), target] as [Vector3, Vector3];
   }
 

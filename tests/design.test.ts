@@ -19,9 +19,12 @@ describe("proyecto", () => {
   };
   it.each([
     ["texto que no es JSON", "{"],
-    ["otra versión", change((d) => (d.version = 2))],
+    ["otra versión", change((d) => (d.version = 3))],
     ["una sala sin fondo", change((d) => (d.room.depth = 0))],
     ["una sala con medidas nulas", change((d) => (d.room.width = null))],
+    ["una pared sin color", change((d) => delete d.room.walls.front)],
+    ["una pared con un color que no lo es", change((d) => (d.room.walls.left = "red"))],
+    ["un proyecto antiguo sin color", change((d) => ((d.version = 1), (d.room.walls = null)))],
     ["un suelo desconocido", change((d) => (d.room.floor = "constructor"))],
     ["un mueble desconocido", change((d) => (d.items[1].id = "../../x"))],
     ["un identificador repetido", change((d) => (d.items[1].uid = d.items[0].uid))],
@@ -30,6 +33,15 @@ describe("proyecto", () => {
     ["una posición incompleta", change((d) => (d.items[0].position = [0, 0]))],
   ])("rechaza %s", (_, text) => {
     expect(parseDesign(text)).toBeNull();
+  });
+
+  it("abre los proyectos antiguos, que tenían dos colores de pared", () => {
+    const old = change((d) => {
+      d.version = 1;
+      d.room = { ...d.room, walls: "#111111", accent: "#222222" };
+    });
+    const walls = { back: "#222222", left: "#111111", right: "#111111", front: "#111111" };
+    expect(parseDesign(old)).toEqual({ ...salon, room: { ...salon.room, walls } });
   });
 
   it("deshace, rehace y descarta lo rehecho al cambiar", () => {

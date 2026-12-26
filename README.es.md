@@ -17,7 +17,8 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 - Añadir alfombras, sofás, camas, mesas, almacenaje, lámparas, plantas, cuadros y espejos: 24 tipos de piezas, de cualquier tamaño y color.
 - Arrastrar, girar, cambiar, duplicar y quitar. Lo que está sobre una mesa se mueve con ella.
 - Poner una imagen tuya en una alfombra o en un cuadro.
-- Cambiar las paredes, el suelo y las medidas de la sala.
+- Empezar con una habitación vacía a medida y dar a cada pared su color.
+- Cambiar el suelo y las medidas de la sala.
 - Alternar entre la vista 3D, el plano, el día y la noche.
 - Deshacer y rehacer, descargar una imagen o exportar el proyecto a un archivo. La sala también se guarda en el navegador.
 
