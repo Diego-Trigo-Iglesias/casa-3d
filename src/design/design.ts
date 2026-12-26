@@ -94,6 +94,9 @@ const isKeyOf = (value: unknown, options: object) =>
 const isVec3 = (value: unknown) =>
   Array.isArray(value) && value.length === 3 && value.every((n) => inRange(n, [-20, 20]));
 
+const isImage = (value: unknown): value is string =>
+  typeof value === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(value);
+
 const isItem = (value: unknown): value is Item => {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.uid !== "string") return false;
   const piece = findPiece(value.id);
@@ -109,7 +112,7 @@ const isItem = (value: unknown): value is Item => {
     colors.every(isColor) &&
     (pattern === undefined || isKeyOf(pattern, PATTERNS)) &&
     (round === undefined || typeof round === "boolean") &&
-    (image === undefined || (typeof image === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(image)))
+    (image === undefined || isImage(image))
   );
 };
 
@@ -143,6 +146,28 @@ export const parseDesign = (text: string): Design | null => {
   if (!isRoom || items.length > MAX_ITEMS || !items.every(isItem)) return null;
   if (new Set(items.map(({ uid }) => uid)).size !== items.length) return null;
   return value as unknown as Design;
+};
+
+/** Something the person created from a photo, kept to use it in any room. */
+export interface Article {
+  name: string;
+  /** Small copy of the photo, as a data URL. */
+  photo: string;
+  /** The piece as it was created. Its place does not matter. */
+  item: Item;
+}
+
+const isArticle = (value: unknown): value is Article =>
+  isRecord(value) && typeof value.name === "string" && isImage(value.photo) && isItem(value.item);
+
+/** One damaged article does not lose the others. */
+export const parseArticles = (text: string | null): Article[] => {
+  try {
+    const value: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(value) ? value.filter(isArticle) : [];
+  } catch {
+    return [];
+  }
 };
 
 /** Undo and redo over whole designs, which are never modified in place. */

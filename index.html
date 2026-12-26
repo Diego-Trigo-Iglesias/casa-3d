@@ -93,6 +93,10 @@
             Artículo desde una foto
             <input type="file" id="item-file" accept="image/*" class="visually-hidden" />
           </label>
+          <section id="articles" aria-labelledby="articles-title" hidden>
+            <h3 id="articles-title">Mis artículos</h3>
+            <div class="catalog-list" id="articles-list"></div>
+          </section>
         </div>
 
         <form class="tab" data-tab="piece" id="piece" hidden>
@@ -102,7 +106,10 @@
           ></label>
           <p class="hint" id="piece-hint">Elige una pieza de la lista o tócala en la habitación.</p>
           <div class="tab" id="piece-fields">
-            <p class="hint">Arrástrala para moverla. También con las flechas; R la gira y Supr la quita.</p>
+            <p class="hint">
+              Arrástrala para moverla.
+              <span class="keys">También con las flechas; R la gira y Supr la quita.</span>
+            </p>
             <label class="field"
               >Cambiar por
               <select name="id"></select
@@ -238,6 +245,9 @@
           >Qué es
           <select name="id" required></select
         ></label>
+        <label class="field">
+          Nombre (opcional) <input type="text" name="name" maxlength="40" autocomplete="off" />
+        </label>
         <div id="item-measures" hidden>
           <div class="measures">
             <label class="field">Ancho (cm) <input type="number" name="width" required /></label>

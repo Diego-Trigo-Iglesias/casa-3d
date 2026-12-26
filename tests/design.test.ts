@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { salon, studio } from "../src/data/salon";
-import { createItem, emptyDesign, History, parseDesign, sizeOf } from "../src/design/design";
+import { createItem, emptyDesign, History, parseArticles, parseDesign, sizeOf } from "../src/design/design";
 import type { Design, Item } from "../src/design/design";
 import type { Vec3 } from "../src/data/objects";
 import {
@@ -65,6 +65,32 @@ describe("proyecto", () => {
     history.commit(c);
     expect(history.canRedo).toBe(false);
     expect(history.current).toBe(c);
+  });
+});
+
+describe("mis artículos", () => {
+  const article = {
+    name: "Sofá azul",
+    photo: "data:image/jpeg;base64,AAAA",
+    item: createItem("sofa", [0, 0, 0], { size: [2.2, 0.8, 0.9], colors: ["#224466", "#000000"] }),
+  };
+
+  it("se guardan y se recuperan igual", () => {
+    expect(parseArticles(JSON.stringify([article]))).toEqual([article]);
+  });
+
+  it("descarta los dañados y conserva los demás", () => {
+    const damaged = [
+      { ...article, photo: "https://example.com/a.jpg" },
+      { ...article, name: 3 },
+      { ...article, item: { ...article.item, id: "nada" } },
+      null,
+    ];
+    expect(parseArticles(JSON.stringify([...damaged, article]))).toEqual([article]);
+  });
+
+  it.each([null, "", "{", "{}", "null"])("empieza vacío con %j", (text) => {
+    expect(parseArticles(text)).toEqual([]);
   });
 });
 
