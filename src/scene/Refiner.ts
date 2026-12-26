@@ -26,7 +26,11 @@ const VERTEX = /* glsl */ `
  * with tone mapping. The scene can change lights and camera between samples.
  */
 export class Refiner {
-  private sampleTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+  private previewTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+  /** Without multisampling: moving the camera inside the pixel already smooths the edges. */
+  private sampleTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
+  private size = { width: 1, height: 1 };
+  private scale = 1;
   private read: WebGLRenderTarget;
   private write: WebGLRenderTarget;
   private quad = new Mesh(new PlaneGeometry(2, 2));
@@ -89,8 +93,24 @@ export class Refiner {
   }
 
   setSize(width: number, height: number) {
+    this.size = { width, height };
     for (const target of [this.sampleTarget, this.read, this.write]) target.setSize(width, height);
+    this.previewScale = this.scale;
     this.reset();
+  }
+
+  /** Resolution while something moves, relative to the still image. */
+  get previewScale() {
+    return this.scale;
+  }
+  set previewScale(scale: number) {
+    this.scale = scale;
+    this.previewTarget.setSize(Math.ceil(this.size.width * scale), Math.ceil(this.size.height * scale));
+  }
+
+  /** Makes the scene draw where the previews go, to compile shaders for it. */
+  bind() {
+    this.renderer.setRenderTarget(this.previewTarget);
   }
 
   reset() {
@@ -99,12 +119,12 @@ export class Refiner {
 
   /** Draws one render straight to the screen. */
   draw(scene: Scene, camera: Camera) {
-    this.render(scene, camera);
-    this.present(this.sampleTarget.texture);
+    this.render(scene, camera, this.previewTarget);
+    this.present(this.previewTarget.texture);
   }
 
   accumulate(scene: Scene, camera: Camera) {
-    this.render(scene, camera);
+    this.render(scene, camera, this.sampleTarget);
     this.count += 1;
     this.average.uniforms.previous!.value = this.read.texture;
     this.average.uniforms.current!.value = this.sampleTarget.texture;
@@ -117,8 +137,8 @@ export class Refiner {
     this.present(this.read.texture);
   }
 
-  private render(scene: Scene, camera: Camera) {
-    this.renderer.setRenderTarget(this.sampleTarget);
+  private render(scene: Scene, camera: Camera, target: WebGLRenderTarget) {
+    this.renderer.setRenderTarget(target);
     this.renderer.render(scene, camera);
   }
 

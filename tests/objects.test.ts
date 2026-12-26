@@ -1,10 +1,24 @@
 import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { findObject, objects } from "../src/data/objects";
+import { catalog, customObjects, findObject, objects } from "../src/data/objects";
+import { builders } from "../src/scene/furniture";
 
 describe("catálogo de objetos", () => {
   it("no repite identificadores", () => {
-    expect(new Set(objects.map(({ id }) => id)).size).toBe(objects.length);
+    expect(new Set(catalog.map(({ id }) => id)).size).toBe(catalog.length);
+  });
+
+  it("sabe construir cada pieza propia, con medidas dentro de sus límites", () => {
+    const ids = customObjects.map(({ id }) => id).filter((id) => id !== "rug" && id !== "picture");
+    expect(Object.keys(builders).sort()).toEqual(ids.sort());
+    for (const { size, min, max, colors, colorNames } of customObjects) {
+      expect(size.every((side, axis) => side >= min[axis]! && side <= max[axis]!)).toBe(true);
+      expect(colorNames).toHaveLength(colors.length);
+    }
+  });
+
+  it("tiene una miniatura por pieza", () => {
+    expect(readdirSync("public/thumbs").sort()).toEqual(catalog.map(({ id }) => `${id}.webp`).sort());
   });
 
   it("tiene un modelo por objeto y ningún modelo sin usar", () => {

@@ -2,9 +2,28 @@
 
 [English](README.md) · **Español**
 
-Un salón realista que se explora desde el navegador, hecho con Three.js y TypeScript.
+Convierte la foto de una habitación en una versión en 3D que puedes recorrer, redecorar y ver en plano. Todo ocurre en el navegador: la foto no sale de tu dispositivo.
 
 **[Ver la demo](https://diego-trigo-iglesias.github.io/casa-3d/)**
+
+![Un salón en el editor, con el catálogo de piezas a la derecha](docs/editor.jpg)
+
+## Qué se puede hacer
+
+**Partir de una foto.** Elige una imagen de tu habitación y lleva cuatro puntos a las esquinas de la pared del fondo. Casa 3D encuentra los muebles, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. Los cuadros conservan su imagen. Antes de crear la sala eliges qué se queda.
+
+**Decorarla.**
+
+- Añadir alfombras, sofás, camas, mesas, almacenaje, lámparas, plantas, cuadros y espejos: 24 tipos de piezas, de cualquier tamaño y color.
+- Arrastrar, girar, cambiar, duplicar y quitar. Lo que está sobre una mesa se mueve con ella.
+- Poner una imagen tuya en una alfombra o en un cuadro.
+- Cambiar las paredes, el suelo y las medidas de la sala.
+- Alternar entre la vista 3D, el plano, el día y la noche.
+- Deshacer y rehacer, descargar una imagen o exportar el proyecto a un archivo. La sala también se guarda en el navegador.
+
+![La misma habitación en plano](docs/plan.jpg)
+
+**Ver el salón de ejemplo.** Tiene 20 objetos escaneados para mirar de cerca, con sus texturas, en arcilla o con la malla. Cada uno tiene su enlace, por ejemplo [`#chess-set`](https://diego-trigo-iglesias.github.io/casa-3d/#chess-set).
 
 ![Recorrido por el salón, el ajedrez en arcilla y en malla, y el cambio a la noche](docs/demo.gif)
 
@@ -14,25 +33,36 @@ Un salón realista que se explora desde el navegador, hecho con Three.js y TypeS
 | **De cerca**                                                                   | **Malla**                                                             |
 | ![El ajedrez de cerca, con sus medidas, triángulos y autoría](docs/chess.webp) | ![El mismo ajedrez dibujado con la malla](docs/wireframe.webp)        |
 
-## Qué se puede hacer
-
-- Girar la vista y acercarse con ratón, dedo o rueda.
-- Seleccionar cualquiera de los 20 objetos para verlo de cerca, con sus medidas, sus triángulos y su autoría.
-- Ver cada objeto con sus texturas, en arcilla o con la malla.
-- Cambiar entre el día y la noche.
-- Enlazar a un objeto concreto, por ejemplo [`#chess-set`](https://diego-trigo-iglesias.github.io/casa-3d/#chess-set).
-
 ## Cómo funciona
 
-**Luz.** Mientras la cámara se mueve se dibuja una imagen por fotograma. Cuando se detiene, la escena se dibuja hasta 96 veces (48 en móvil). En cada una cambia la posición de las luces dentro de su tamaño real, el desplazamiento de la cámara dentro del píxel y el punto de la lente. La media da sombras suaves, oclusión ambiental, bordes limpios y desenfoque de profundidad. Está en `src/scene/Refiner.ts` y `src/scene/lighting.ts`.
+**De la foto a la sala.**
 
-**Rebotes.** La luz del propio salón se captura en un mapa de entorno, en dos pasadas, para que los objetos se iluminen y se reflejen entre sí.
+1. Las cuatro esquinas dan la posición de la cámara y el ancho de la pared, a partir de la altura del techo. Está en `src/photo/geometry.ts`.
+2. Un detector trabaja en un hilo aparte y devuelve un recuadro por mueble. Está en `src/photo/detector.worker.ts`.
+3. Cada recuadro se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Está en `src/photo/suggest.ts`.
 
-**Peso.** Los modelos originales ocupan 92 MB. Con meshopt y texturas WebP se quedan en 11 MB sin quitar polígonos. Las piezas grandes cargan primero y el resto aparece después.
+**Muebles.** Las piezas se generan con código, no se descargan: `src/scene/furniture.ts` construye las formas y `src/scene/materials.ts` dibuja la madera, la tela, la baldosa y el yeso.
 
-**Dispositivos.** La resolución baja sola si el equipo no mantiene la fluidez. Las sombras y el número de muestras se reducen en pantallas táctiles.
+**Luz.** Mientras algo se mueve se dibuja una imagen por fotograma. Cuando se detiene, la escena se dibuja hasta 96 veces más (48 en móvil) y se calcula la media. En cada una cambian la posición de las luces dentro de su tamaño real y el desplazamiento de la cámara dentro del píxel. La media da sombras suaves, oclusión ambiental y bordes limpios. La luz que rebota en la sala se captura en un mapa de entorno, en dos pasadas.
 
-**Accesibilidad.** Todos los objetos se alcanzan con el teclado, `Esc` vuelve al salón y se respeta la preferencia de movimiento reducido. Sin WebGL se muestra una imagen del salón y un aviso.
+**Velocidad.**
+
+- La primera visita descarga unos 200 KB. El detector (hasta 36 MB) solo se carga con la primera foto, y los modelos del salón de ejemplo (11 MB) solo al abrirlo.
+- La resolución baja sola durante el movimiento si el equipo no mantiene la fluidez. Las imágenes quietas la conservan entera.
+- Las sombras solo se redibujan cuando algo cambia, y cada material de una pieza se dibuja en una única llamada.
+
+**Accesibilidad.** Las piezas se eligen en una lista y se mueven con las flechas. Las esquinas de la foto también se mueven con el teclado y se respeta la preferencia de movimiento reducido. Sin WebGL se muestra una imagen y un aviso.
+
+## Privacidad
+
+No hay servidor, cuentas ni analítica. El detector se sirve con la propia web, así que la página no contacta con ninguna otra. Las fotos y los proyectos se quedan en tu navegador.
+
+## Límites
+
+- Recrea muebles parecidos, no una copia exacta: las formas salen del catálogo y lo que la foto no enseña se supone.
+- Funciona mejor con una foto tomada de frente, con la pared del fondo y el suelo a la vista. Las medidas son estimaciones que dependen de la altura del techo; se pueden corregir.
+- Las salas son rectangulares, con la ventana en la pared izquierda.
+- Solo dan luz las tres primeras lámparas.
 
 ## Desarrollo
 
@@ -51,17 +81,19 @@ npm run dev
 
 La demo se publica en GitHub Pages desde la rama `gh-pages`.
 
+Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`), escribe cómo se construye en `src/scene/furniture.ts` y añade una miniatura de 144 px en `public/thumbs`. Los tests comprueban que no falte nada.
+
 ## Reutilízalo
 
 Las sombras suaves y el desenfoque no dependen de este salón: `src/scene/Refiner.ts` promedia las muestras y sirve para cualquier escena de Three.js en reposo. También aplica su propio mapeo de tonos y ajuste de color. El desplazamiento de las luces y de la lente en cada muestra está en `src/scene/lighting.ts` y `src/scene/Stage.ts`.
-
-Para añadir un objeto, copia su `.glb` en `public/models` y describe su posición en `src/data/objects.ts`.
 
 ¿Has visto un fallo o tienes una idea? [Abre un issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues). Si el proyecto te resulta útil, una estrella ayuda a que otros lo encuentren.
 
 ## Créditos
 
-Los modelos y las texturas son de [Poly Haven](https://polyhaven.com), con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es). Se han comprimido para la web.
+- Dibujo en 3D: [Three.js](https://threejs.org) (MIT).
+- Detector: [D-FINE](https://github.com/Peterande/D-FINE) entrenado con Objects365, en su [versión ONNX](https://huggingface.co/onnx-community/dfine_s_obj365-ONNX) (Apache 2.0), ejecutado con [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
+- El salón de ejemplo usa modelos y un suelo de [Poly Haven](https://polyhaven.com), con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es), comprimidos para la web:
 
 | Objeto                | Modelo                                                                         | Autoría                                |
 | --------------------- | ------------------------------------------------------------------------------ | -------------------------------------- |
@@ -86,6 +118,5 @@ Los modelos y las texturas son de [Poly Haven](https://polyhaven.com), con licen
 | Cuadro                | [hanging_picture_frame_02](https://polyhaven.com/a/hanging_picture_frame_02)   | James Ray Cock                         |
 | Lámpara de techo      | [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01)       | James Ray Cock                         |
 | Suelo                 | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet)             | Jenelle van Heerden y Sergej Majboroda |
-| Paredes               | [white_plaster_02](https://polyhaven.com/a/white_plaster_02)                   | Rob Tuytel                             |
 
 El código tiene licencia [MIT](LICENSE).

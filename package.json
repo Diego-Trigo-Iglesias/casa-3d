@@ -1,6 +1,6 @@
 {
   "name": "casa-3d",
-  "description": "Salón realista en tiempo real con Three.js y TypeScript",
+  "description": "De la foto de una habitación a una sala 3D que se puede decorar, en el navegador",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -19,6 +19,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "onnxruntime-web": "^1.31.1",
     "three": "^0.188.0"
   },
   "devDependencies": {

@@ -2,15 +2,17 @@ import { Box3, Color, Group, InstancedMesh, MathUtils, Mesh, MeshStandardMateria
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { Material, Object3D } from "three";
+import { findObject } from "../data/objects";
 import type { HomeObject } from "../data/objects";
+import type { Item } from "../design/design";
+import { createDecor, disposeDecor } from "./decor";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
+/** A piece of the design, ready to be drawn. */
 export interface Model {
-  data: HomeObject;
+  item: Item;
   root: Group;
-  copies: Group[];
-  size: Vector3;
   triangles: number;
 }
 
@@ -22,15 +24,20 @@ const meshesOf = (object: Object3D) => {
   return meshes;
 };
 
-export const loadModel = async (data: HomeObject, anisotropy: number): Promise<Model> => {
+const triangleCount = (object: Object3D) => {
+  const count = (mesh: Mesh) => {
+    const vertices = mesh.geometry.index?.count ?? mesh.geometry.attributes.position!.count;
+    return (vertices / 3) * (mesh instanceof InstancedMesh ? mesh.count : 1);
+  };
+  return Math.round(meshesOf(object).reduce((sum, mesh) => sum + count(mesh), 0));
+};
+
+/** Model centred on its base and facing +z. Repeated pieces share it. */
+const loadTemplate = async (data: HomeObject, anisotropy: number) => {
   const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${data.id}.glb`);
 
-  let triangles = 0;
   for (const mesh of meshesOf(scene)) {
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.userData.objectId = data.id;
-    const vertices = mesh.geometry.index?.count ?? mesh.geometry.attributes.position!.count;
-    triangles += (vertices / 3) * (mesh instanceof InstancedMesh ? mesh.count : 1);
     for (const material of [mesh.material].flat() as MeshStandardMaterial[]) {
       // The sources paint the glass black: make it clear, with sharp reflections.
       if (/glass/i.test(material.name) && material.transparent) {
@@ -53,24 +60,44 @@ export const loadModel = async (data: HomeObject, anisotropy: number): Promise<M
 
   // Sources place their origin differently: measure and centre them all.
   const box = new Box3().setFromObject(scene);
-  const size = box.getSize(new Vector3());
   const centre = box.getCenter(new Vector3());
-  scene.position.sub(new Vector3(centre.x, data.anchor === "top" ? box.max.y : box.min.y, centre.z));
+  scene.position.sub(new Vector3(centre.x, box.min.y, centre.z));
+  const template = new Group().add(scene);
+  template.rotation.y = MathUtils.degToRad(data.turn ?? 0);
+  return template;
+};
 
-  const place = (content: Object3D, position: HomeObject["position"], yaw = 0) => {
-    const group = new Group().add(content);
-    group.position.fromArray(position);
-    group.rotation.y = MathUtils.degToRad(yaw);
-    return group;
-  };
-  const copies = (data.copies ?? []).map(({ position, yaw }) => place(scene.clone(), position, yaw));
-  return {
-    data,
-    root: place(scene, data.position, data.yaw),
-    copies,
-    size,
-    triangles: Math.round(triangles),
-  };
+const templates = new Map<string, Promise<Group>>();
+
+export const loadModel = async (item: Item, anisotropy: number): Promise<Model> => {
+  const data = findObject(item.id);
+  let content: Group;
+  if (data) {
+    const template = templates.get(item.id) ?? loadTemplate(data, anisotropy);
+    templates.set(item.id, template);
+    // A failed download can be tried again.
+    template.catch(() => templates.delete(item.id));
+    content = (await template).clone();
+  } else {
+    content = await createDecor(item);
+  }
+  for (const mesh of meshesOf(content)) mesh.userData.uid = item.uid;
+  const model = { item, root: new Group().add(content), triangles: triangleCount(content) };
+  placeModel(model, item);
+  return model;
+};
+
+export const placeModel = (model: Model, item: Item) => {
+  model.item = item;
+  model.root.position.fromArray(item.position);
+  model.root.rotation.y = MathUtils.degToRad(item.yaw);
+  model.root.scale.setScalar(item.scale);
+};
+
+/** Models from files stay in memory, in case they are added again. */
+export const disposeModel = ({ item, root }: Model) => {
+  root.removeFromParent();
+  if (!findObject(item.id)) disposeDecor(root);
 };
 
 export type Surface = "texture" | "clay" | "wireframe";
@@ -105,7 +132,7 @@ export const setSurface = (model: Model, surface: Surface) => {
     mesh.material = surface === "texture" ? (mesh.userData.original as Material) : clay;
     if (surface === "wireframe") {
       const overlay = wireframeOf(mesh);
-      overlay.userData = { isWire: true, objectId: model.data.id };
+      overlay.userData = { isWire: true, uid: model.item.uid };
       mesh.add(overlay);
     }
   }

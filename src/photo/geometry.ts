@@ -1,0 +1,101 @@
+import type { Vec3 } from "../data/objects";
+
+export type Point = readonly [x: number, y: number];
+/** Corners of the back wall in the photo: top left, top right, bottom right, bottom left. */
+export type Quad = readonly [Point, Point, Point, Point];
+
+/**
+ * shortcut: assumes the main camera of a phone (26 mm equivalent), so an ultra-wide photo gives wrong depths;
+ * read the focal length from EXIF if that turns out to matter.
+ */
+const FOCAL = 26 / 36;
+
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const scaled = (a: Vec3, factor: number): Vec3 => [a[0] * factor, a[1] * factor, a[2] * factor];
+const unit = (a: Vec3) => scaled(a, 1 / Math.hypot(...a));
+
+/** Homography that takes the unit square to the quad (Heckbert). Columns: across, down and origin. */
+const squareToQuad = ([p0, p1, p2, p3]: Quad): [Vec3, Vec3, Vec3] => {
+  const dx1 = p1[0] - p2[0];
+  const dx2 = p3[0] - p2[0];
+  const dy1 = p1[1] - p2[1];
+  const dy2 = p3[1] - p2[1];
+  const sx = p0[0] - p1[0] + p2[0] - p3[0];
+  const sy = p0[1] - p1[1] + p2[1] - p3[1];
+  const determinant = dx1 * dy2 - dx2 * dy1;
+  const g = (sx * dy2 - dx2 * sy) / determinant;
+  const h = (dx1 * sy - sx * dy1) / determinant;
+  return [
+    [p1[0] - p0[0] + g * p1[0], p1[1] - p0[1] + g * p1[1], g],
+    [p3[0] - p0[0] + h * p3[0], p3[1] - p0[1] + h * p3[1], h],
+    [p0[0], p0[1], 1],
+  ];
+};
+
+/** Every corner turns the same way: the outline does not cross itself or collapse. */
+const isConvex = (quad: Quad, minimum: number) =>
+  quad.every((point, i) => {
+    const next = quad[(i + 1) % 4]!;
+    const last = quad[(i + 2) % 4]!;
+    return (next[0] - point[0]) * (last[1] - next[1]) - (next[1] - point[1]) * (last[0] - next[0]) > minimum;
+  });
+
+export interface PhotoView {
+  wallWidth: number;
+  height: number;
+  /** Position of the camera. Origin: bottom left of the back wall; x right, y up, z towards the camera. */
+  camera: Vec3;
+  /** Direction seen through a pixel. */
+  ray: (point: Point) => Vec3;
+}
+
+/** Finds where the photo was taken from, given the back wall and the real height of the ceiling. */
+export const solveView = (
+  quad: Quad,
+  image: { width: number; height: number },
+  height: number,
+): PhotoView | null => {
+  if (!isConvex(quad, image.width * image.height * 0.002)) return null;
+  const focal = Math.max(image.width, image.height) * FOCAL;
+  const toCamera = ([x, y, w]: Vec3): Vec3 => [
+    (x - (w * image.width) / 2) / focal,
+    (y - (w * image.height) / 2) / focal,
+    w,
+  ];
+  const [across, down, origin] = squareToQuad(quad).map(toCamera) as [Vec3, Vec3, Vec3];
+
+  const scale = Math.hypot(...down) / height;
+  const vertical = unit(down);
+  // The corners are placed by hand: keep the walls square to each other.
+  const slant = dot(across, vertical);
+  const horizontal = unit(across.map((value, i) => value - slant * vertical[i]!) as Vec3);
+  const inwards = cross(horizontal, vertical);
+  const corner = scaled(origin, 1 / scale);
+
+  const camera: Vec3 = [-dot(corner, horizontal), height + dot(corner, vertical), dot(corner, inwards)];
+  const wallWidth = Math.hypot(...across) / scale;
+  if (![...camera, wallWidth].every(Number.isFinite) || camera[2] <= 0.3) return null;
+
+  return {
+    wallWidth,
+    height,
+    camera,
+    ray: ([x, y]) => {
+      const direction = toCamera([x, y, 1]);
+      return [dot(direction, horizontal), -dot(direction, vertical), -dot(direction, inwards)];
+    },
+  };
+};
+
+/** Where a ray meets the plane `axis = value`, or null if it never does. */
+export const hitPlane = (view: PhotoView, point: Point, axis: 0 | 1 | 2, value: number): Vec3 | null => {
+  const direction = view.ray(point);
+  const distance = (value - view.camera[axis]) / direction[axis];
+  if (!Number.isFinite(distance) || distance <= 0) return null;
+  return view.camera.map((start, i) => start + direction[i]! * distance) as Vec3;
+};
