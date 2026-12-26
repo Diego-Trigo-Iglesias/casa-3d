@@ -1,5 +1,6 @@
 import { customObjects } from "../data/objects";
-import type { Item } from "../design/design";
+import { createItem } from "../design/design";
+import type { Article } from "../design/design";
 import { dress } from "../photo/dress";
 import { balance, crop, findSubject, openImage } from "../photo/image";
 import type { Subject } from "../photo/image";
@@ -10,11 +11,12 @@ import { readSize, showSize } from "./measures";
 import { createSearch } from "./search";
 
 const PHOTO_LIMIT = 1024;
+const THUMB_LIMIT = 144;
 /** Lower than for a whole room: there is a single thing, and the person confirms what it is. */
 const THRESHOLD = 0.15;
 
-/** Assistant that goes from the photo of an article to a piece. `done` receives the piece. */
-export const createItemAssistant = (done: (id: string, extra: Partial<Item>) => void) => {
+/** Assistant that goes from the photo of an article to a piece. `done` receives it. */
+export const createItemAssistant = (done: (article: Article) => void) => {
   const dialog = get<HTMLDialogElement>("item");
   const form = get<HTMLFormElement>("item-form");
   const kind = field<HTMLSelectElement>(form, "id");
@@ -59,7 +61,7 @@ export const createItemAssistant = (done: (id: string, extra: Partial<Item>) => 
     subject = findSubject(image.getContext("2d")!.getImageData(0, 0, width, height));
     guesses = [];
     get<HTMLImageElement>("item-photo").src = image.toDataURL("image/jpeg", 0.85);
-    kind.value = "";
+    form.reset();
     refresh();
     dialog.showModal();
     search.start(image, THRESHOLD, receive);
@@ -73,8 +75,17 @@ export const createItemAssistant = (done: (id: string, extra: Partial<Item>) => 
     const { colors, image } = dress({ id: piece.id, box }, photo, pixels, subject);
     const size = readSize(form, piece, piece.size);
     const picture = piece.id === "rug" ? crop(photo, box) : image;
+    const article: Article = {
+      name: field(form, "name").value.trim() || piece.name,
+      photo: crop(photo, box, THUMB_LIMIT),
+      item: createItem(piece.id, [0, 0, 0], {
+        size,
+        ...(colors && { colors }),
+        ...(picture && { image: picture }),
+      }),
+    };
     dialog.close();
-    done(piece.id, { size, ...(colors && { colors }), ...(picture && { image: picture }) });
+    done(article);
   };
 
   fillSelect(kind, [["", "Elige…"], ...customObjects.map(({ id, name }) => [id, name] as const)]);

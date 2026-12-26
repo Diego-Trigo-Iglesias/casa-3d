@@ -138,7 +138,7 @@ const update = () => {
   current = next;
   body.classList.toggle("has-focus", Boolean(model));
   panel.hidden = !model;
-  if (!isDecorating) stage?.focus(model?.item.uid ?? null, model ? coveredShare(panel) : 0);
+  if (!isDecorating) stage?.focus(model?.item.uid ?? null, model && (() => coveredShare(panel)));
   if (!model) {
     if (previous) buttons.get(previous)?.focus({ preventScroll: true });
     return;
@@ -171,7 +171,7 @@ const setTime = (time: TimeOfDay) => {
 
 const setView = (isPlan: boolean) => {
   planButton.setAttribute("aria-pressed", String(isPlan));
-  stage?.setView(isPlan ? "plan" : "orbit", coveredShare(editorPanel));
+  stage?.setView(isPlan ? "plan" : "orbit", () => coveredShare(editorPanel));
 };
 
 const setDecorating = (value: boolean) => {

@@ -95,8 +95,8 @@ export class Stage {
   private isMoving = false;
 
   private focused: Model | null = null;
-  /** Fraction of the view covered on the right by the panel. */
-  private covered = 0;
+  /** Fraction of the view covered on the right by the panel. It changes when a tablet is turned. */
+  private measureCovered = () => 0;
   /** Current sideways shift of the view, which keeps the object clear of the panel. */
   private shift = 0;
   private travel: { from: Vector3[]; to: Vector3[]; shift: [number, number]; start: number } | null = null;
@@ -263,9 +263,9 @@ export class Stage {
     return [{ light, position: new Vector3(0, height - 0.1, BACK + depth / 2), aim: new Vector3(0, -1, 0) }];
   }
 
-  setView(view: View, covered = 0) {
+  setView(view: View, covered = () => 0) {
     this.view = view;
-    this.covered = covered;
+    this.measureCovered = covered;
     this.focused = null;
     const isPlan = view === "plan";
     this.camera.fov = isPlan ? PLAN_FOV : FOV;
@@ -350,11 +350,15 @@ export class Stage {
     this.invalidate();
   }
 
+  private get covered() {
+    return this.measureCovered();
+  }
+
   /** `covered`: share of the width that the interface hides on the right. */
-  focus(uid: string | null, covered = 0) {
+  focus(uid: string | null, covered = () => 0) {
     if (this.focused) setSurface(this.focused, "texture");
     this.focused = (uid && this.models.get(uid)) || null;
-    this.covered = covered;
+    this.measureCovered = covered;
     this.moveTo(this.framing());
   }
 
@@ -652,7 +656,8 @@ export class Stage {
 
     this.canvas.addEventListener("pointerdown", (event) => {
       if (!event.isPrimary || event.button !== 0) {
-        // A second finger zooms: it must not drag the piece as well.
+        // A second finger zooms: it must not drag the piece as well, which stays where it got to.
+        if (dragged?.isMoving) this.events.drop();
         dragged = null;
         this.controls.enabled = !this.travel;
         return;

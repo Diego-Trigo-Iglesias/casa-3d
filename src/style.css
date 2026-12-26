@@ -290,6 +290,17 @@ a {
     border-radius: 0;
     transform: none;
   }
+
+  /* The panel takes the whole height: the buttons that leave the editor stay beside it. */
+  .is-decorating .top {
+    right: calc(min(340px, 42vw) + var(--gap));
+    justify-content: end;
+  }
+
+  .is-decorating .top h1,
+  .is-decorating .source {
+    display: none;
+  }
 }
 
 .editor {
@@ -358,6 +369,33 @@ a {
 .catalog-list img {
   max-width: 100%;
   object-fit: contain;
+}
+
+#articles {
+  display: grid;
+  gap: 14px;
+}
+
+.catalog-list > div {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.catalog-list .quiet {
+  align-content: center;
+  min-height: 44px;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+/* Touch screens have no keys to speak of. */
+@media (hover: none) {
+  .keys {
+    display: none;
+  }
 }
 
 h3 {
