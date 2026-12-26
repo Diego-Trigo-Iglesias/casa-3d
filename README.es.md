@@ -83,11 +83,7 @@ La demo se publica en GitHub Pages desde la rama `gh-pages`.
 
 Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`), escribe cómo se construye en `src/scene/furniture.ts` y añade una miniatura de 144 px en `public/thumbs`. Los tests comprueban que no falte nada.
 
-## Reutilízalo
-
-Las sombras suaves y el desenfoque no dependen de este salón: `src/scene/Refiner.ts` promedia las muestras y sirve para cualquier escena de Three.js en reposo. También aplica su propio mapeo de tonos y ajuste de color. El desplazamiento de las luces y de la lente en cada muestra está en `src/scene/lighting.ts` y `src/scene/Stage.ts`.
-
-¿Has visto un fallo o tienes una idea? [Abre un issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues). Si el proyecto te resulta útil, una estrella ayuda a que otros lo encuentren.
+¿Has visto un fallo o tienes una idea? [Abre un issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues).
 
 ## Créditos
 
@@ -119,4 +115,8 @@ Las sombras suaves y el desenfoque no dependen de este salón: `src/scene/Refine
 | Lámpara de techo      | [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01)       | James Ray Cock                         |
 | Suelo                 | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet)             | Jenelle van Heerden y Sergej Majboroda |
 
-El código tiene licencia [MIT](LICENSE).
+## Origen y derechos de autor
+
+Casa 3D es un proyecto propio de Diego Trigo Iglesias, iniciado en diciembre de 2026. Empezó como un salón 3D para explorar y evolucionó a una herramienta para diseñar habitaciones.
+
+© 2026 Diego Trigo Iglesias. Todos los derechos reservados. Puedes ver el código y usar la demo; para copiarlo, modificarlo o usarlo en otro producto necesitas permiso por escrito. Las versiones hasta el commit `e550478` se publicaron con licencia MIT. Consulta la [licencia](LICENSE) y el [material de terceros](public/third-party.txt).
