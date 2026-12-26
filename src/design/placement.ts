@@ -75,6 +75,29 @@ export const settle = (item: Item, room: RoomSpec): Item => {
   };
 };
 
+/** Rugs do not get in the way of furniture. */
+const isObstacle = (item: Item) => mountOf(item) === "floor" && sizeOf(item)[1] > 0.05;
+
+/** Place for a new piece: the free spot closest to where it was going, or that same place if all is taken. */
+export const settleInGap = (item: Item, { room, items }: Design): Item => {
+  const wanted = settle(item, room);
+  if (!isObstacle(item)) return wanted;
+  const half = footprint(item);
+  const isFree = ({ position: [x, , z] }: Item) =>
+    items.filter(isObstacle).every((other) => {
+      const taken = footprint(other);
+      const [otherX, , otherZ] = other.position;
+      return Math.abs(x - otherX) >= half.x + taken.x || Math.abs(z - otherZ) >= half.z + taken.z;
+    });
+  const { left, right, back, front } = roomBounds(room);
+  const spots = [wanted];
+  for (let x = left; x <= right; x += 0.25)
+    for (let z = back; z <= front; z += 0.25) spots.push(settle({ ...item, position: [x, 0, z] }, room));
+  const distance = ({ position: [x, , z] }: Item) =>
+    Math.hypot(x - wanted.position[0], z - wanted.position[2]);
+  return spots.sort((a, b) => distance(a) - distance(b)).find(isFree) ?? wanted;
+};
+
 /** Point of the room in the axes of a piece. */
 const toLocal = (item: Item, [x, , z]: Vec3) => {
   const angle = radians(item.yaw);

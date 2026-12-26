@@ -18,6 +18,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 - Arrastrar, girar, cambiar, duplicar y quitar. Lo que está sobre una mesa se mueve con ella.
 - Poner una imagen tuya en una alfombra o en un cuadro.
 - Empezar con una habitación vacía a medida y dar a cada pared su color.
+- Añadir un artículo desde su foto: Casa 3D propone qué es, toma sus colores y crea una pieza parecida con las medidas que indiques.
 - Cambiar el suelo y las medidas de la sala.
 - Alternar entre la vista 3D, el plano, el día y la noche.
 - Deshacer y rehacer, descargar una imagen o exportar el proyecto a un archivo. La sala también se guarda en el navegador.
@@ -42,6 +43,8 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 2. Un detector trabaja en un hilo aparte y devuelve un recuadro por mueble. Está en `src/photo/detector.worker.ts`.
 3. Cada recuadro se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Está en `src/photo/suggest.ts`.
 
+**De un artículo a una pieza.** Si el fondo de la foto es liso, el artículo se separa de él para leer sus colores y sus proporciones (`src/photo/image.ts` y `src/photo/dress.ts`). El mismo detector propone el tipo y tú lo confirmas.
+
 **Muebles.** Las piezas se generan con código, no se descargan: `src/scene/furniture.ts` construye las formas y `src/scene/materials.ts` dibuja la madera, la tela, la baldosa y el yeso.
 
 **Luz.** Mientras algo se mueve se dibuja una imagen por fotograma. Cuando se detiene, la escena se dibuja hasta 96 veces más (48 en móvil) y se calcula la media. En cada una cambian la posición de las luces dentro de su tamaño real y el desplazamiento de la cámara dentro del píxel. La media da sombras suaves, oclusión ambiental y bordes limpios. La luz que rebota en la sala se captura en un mapa de entorno, en dos pasadas.
@@ -62,6 +65,7 @@ No hay servidor, cuentas ni analítica. El detector se sirve con la propia web, 
 
 - Recrea muebles parecidos, no una copia exacta: las formas salen del catálogo y lo que la foto no enseña se supone.
 - Funciona mejor con una foto tomada de frente, con la pared del fondo y el suelo a la vista. Las medidas son estimaciones que dependen de la altura del techo; se pueden corregir.
+- Un artículo creado desde su foto es una pieza parecida, no una copia: conserva el tipo, los colores y las medidas, no los detalles de su diseño.
 - Las salas son rectangulares, con la ventana en la pared izquierda.
 - Solo dan luz las tres primeras lámparas.
 

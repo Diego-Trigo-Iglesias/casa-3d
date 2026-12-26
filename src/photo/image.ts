@@ -86,9 +86,61 @@ const medianColor = ({ data, width, height }: ImageData, filter: (x: number, y: 
 };
 const toHex = (color: number[]) => `#${color.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 
-export const colorOf = (image: ImageData, { xmin, ymin, xmax, ymax }: Box) => {
-  const color = medianColor(image, (x, y) => x >= xmin && x <= xmax && y >= ymin && y <= ymax);
+export const colorOf = (
+  image: ImageData,
+  { xmin, ymin, xmax, ymax }: Box,
+  isWanted: (x: number, y: number) => boolean = () => true,
+) => {
+  const color = medianColor(
+    image,
+    (x, y) => x >= xmin && x <= xmax && y >= ymin && y <= ymax && isWanted(x, y),
+  );
   return color && toHex(color);
+};
+
+/** The thing in the photo, apart from what is behind it. */
+export interface Subject {
+  box: Box;
+  has: (x: number, y: number) => boolean;
+}
+
+/** Largest difference with the background, per channel, that is still background or a soft shadow. */
+const BACKGROUND_SPREAD = 26;
+
+/** Finds what stands on a plain background, as in shop photos. Null when the background is not plain. */
+export const findSubject = (image: ImageData): Subject | null => {
+  const { data, width, height } = image;
+  const frame = Math.max(1, Math.round(Math.min(width, height) * 0.02));
+  const isFrame = (x: number, y: number) =>
+    x < frame || y < frame || x >= width - frame || y >= height - frame;
+  const background = medianColor(image, isFrame);
+  if (!background) return null;
+  const has = (x: number, y: number) =>
+    background.some((value, i) => Math.abs(data[(y * width + x) * 4 + i]! - value) > BACKGROUND_SPREAD);
+
+  const [columns, rows] = [new Uint32Array(width), new Uint32Array(height)];
+  let [framed, odd, total] = [0, 0, 0];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const isSubject = has(x, y);
+      if (isFrame(x, y)) {
+        framed++;
+        if (isSubject) odd++;
+      }
+      if (!isSubject) continue;
+      total++;
+      columns[x]!++;
+      rows[y]!++;
+    }
+  }
+  if (odd > framed * 0.25 || total < width * height * 0.02) return null;
+  // A few loose pixels are noise, not the edge of the thing.
+  const span = (counts: Uint32Array, across: number) => {
+    const isPart = (count: number) => count > across * 0.006;
+    return [counts.findIndex(isPart), counts.findLastIndex(isPart) + 1] as const;
+  };
+  const [[xmin, xmax], [ymin, ymax]] = [span(columns, height), span(rows, width)];
+  return xmax > xmin && ymax > ymin ? { box: { xmin, xmax, ymin, ymax }, has } : null;
 };
 
 /** Colours of the walls and kind of floor, leaving out what is in front of them. */

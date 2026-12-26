@@ -11,10 +11,12 @@ import {
   WALLS,
 } from "../design/design";
 import type { Design, Floor, Item, Pattern } from "../design/design";
-import { BACK, removeItem, settle, updateItem, updateRoom } from "../design/placement";
+import { BACK, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
 import { openImage, toPhoto } from "../photo/image";
 import type { Stage } from "../scene/Stage";
 import { field, fillSelect, get } from "./dom";
+import { createItemAssistant } from "./item";
+import { AXES, clamp, readSize, showSize } from "./measures";
 
 interface EditorHost {
   stage: Stage;
@@ -25,8 +27,7 @@ interface EditorHost {
 }
 
 const PHOTO_LIMIT = 1024;
-const AXES = ["width", "height", "depth"] as const;
-const clamp = (value: number, [min, max]: readonly [number, number]) => Math.min(max, Math.max(min, value));
+const BAD_IMAGE = "No se pudo abrir esa imagen. Prueba con un archivo JPG o PNG.";
 
 export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   const pieceForm = get<HTMLFormElement>("piece");
@@ -67,15 +68,15 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     draft = null;
   };
 
-  const add = (id: string) => {
+  const add = (id: string, extra: Partial<Item> = {}) => {
     const { depth } = design().room;
     const { mount } = findPiece(id)!;
     const base = current();
     const isOnFurniture = mount === "surface" && base && findPiece(base.id)!.mount === "floor";
     const [x, z] = isOnFurniture ? [base.position[0], base.position[2]] : [0, BACK + depth / 2];
     const heights = { floor: 0, ceiling: 0, wall: 1.2, surface: stage.heightAt(x, z, "") };
-    const item = createItem(id, [x, heights[mount], mount === "wall" ? BACK : z]);
-    commit({ ...design(), items: [...design().items, settle(item, design().room)] });
+    const item = createItem(id, [x, heights[mount], mount === "wall" ? BACK : z], extra);
+    commit({ ...design(), items: [...design().items, settleInGap(item, design())] });
     select(item.uid);
   };
 
@@ -155,13 +156,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     field(pieceForm, "scale").value = String(Math.round(item.scale * 100));
     refreshOutputs();
     if (!isCustom) return;
-    AXES.forEach((name, axis) => {
-      const input = field(pieceForm, name);
-      input.min = String(Math.ceil(piece.min[axis]! * 100));
-      input.max = String(Math.floor(piece.max[axis]! * 100));
-      input.value = String(Math.round(item.size![axis]! * 100));
-      input.parentElement!.hidden = piece.min[axis] === piece.max[axis];
-    });
+    showSize(pieceForm, piece, item.size!);
     [0, 1].forEach((index) => {
       const name = piece.colorNames[index];
       const input = field(pieceForm, `color${index}`);
@@ -193,9 +188,21 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       const image = toPhoto(await openImage(file, PHOTO_LIMIT));
       if (selected === uid) change({ image });
     } catch {
-      notify("No se pudo abrir esa imagen. Prueba con un archivo JPG o PNG.");
+      notify(BAD_IMAGE);
     }
   };
+
+  const openItem = createItemAssistant(add);
+  get<HTMLInputElement>("item-file").addEventListener("change", async ({ currentTarget }) => {
+    const input = currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    try {
+      if (file) await openItem(file);
+    } catch {
+      notify(BAD_IMAGE);
+    }
+  });
 
   const listPieces = (title: string, pieces: typeof catalog) => {
     const heading = document.createElement("h3");
@@ -265,11 +272,8 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     if (name === "image") return void setPhoto(input);
     if (name.startsWith("color"))
       return change({ colors: item.colors!.map((color, i) => (name === `color${i}` ? value : color)) });
-    const axis = AXES.indexOf(name as (typeof AXES)[number]);
     const piece = findPiece(item.id)!;
-    if (axis < 0 || !("min" in piece)) return;
-    const side = Number.isNaN(input.valueAsNumber) ? item.size![axis]! : input.valueAsNumber / 100;
-    change({ size: item.size!.with(axis, clamp(side, [piece.min[axis]!, piece.max[axis]!])) as Vec3 });
+    if ("min" in piece) change({ size: readSize(pieceForm, piece, item.size!) });
   });
   roomForm.addEventListener("change", ({ target }) => {
     const { name, value, valueAsNumber } = target as HTMLInputElement;
