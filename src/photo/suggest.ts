@@ -70,6 +70,40 @@ const FURNITURE: Record<string, (box: Detection["box"], tall: number) => string>
 const OTHERS: Record<string, string> = { Picture: "picture", Mirror: "mirror", Television: "tv" };
 const MAX_SUGGESTIONS = 24;
 
+/** Shop photos have no room around to compare with: only the shape helps. */
+const ALONE: typeof FURNITURE = {
+  ...FURNITURE,
+  ...Object.fromEntries(Object.entries(OTHERS).map(([label, id]) => [label, () => id])),
+  Table: () => "table",
+  Cabinet: (box) => {
+    if (height(box) > width(box) * 1.3) return "bookcase";
+    return height(box) < width(box) * 0.5 ? "sideboard" : "drawers";
+  },
+  Lamp: (box) => (height(box) > width(box) * 2.4 ? "floor-lamp" : "table-lamp"),
+  Plant: () => "plant",
+  Vase: () => "vase",
+  Pillow: () => "cushion",
+};
+
+/** What a photo of a single article may show, the most likely first. */
+export const guessPieces = (detections: Detection[]): Suggestion[] =>
+  detections
+    .filter(({ label }) => Object.hasOwn(ALONE, label))
+    .sort((a, b) => b.score - a.score)
+    .map(({ label, box }) => ({ id: ALONE[label]!(box, 0), box }));
+
+/** Usual size of a piece with the proportions of the photo. The real one is in the shop's details. */
+export const suggestSize = (id: string, box: Detection["box"]): Vec3 => {
+  const piece = findPiece(id) as CustomObject;
+  // Rugs are photographed from above.
+  const up = id === "rug" ? 2 : 1;
+  const side = Math.sqrt(piece.size[0] * piece.size[up]);
+  const stretch = Math.sqrt(width(box) / height(box));
+  return piece.size
+    .with(0, limit(side * stretch, [piece.min[0], piece.max[0]]))
+    .with(up, limit(side / stretch, [piece.min[up], piece.max[up]])) as Vec3;
+};
+
 const isSeat = ({ id }: Suggestion) => id === "sofa" || id === "armchair";
 const isSupport = ({ id }: Suggestion) => {
   const { category } = findPiece(id)!;

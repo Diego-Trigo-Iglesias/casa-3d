@@ -1,0 +1,66 @@
+import { customObjects } from "../data/objects";
+import { colorOf, crop } from "./image";
+import type { Subject } from "./image";
+import type { Suggestion } from "./suggest";
+
+/** Part of the box, from 0 to 1, that best shows the main colour of a piece. Default: the middle. */
+const COLOR_AREAS: Record<string, { top: number; bottom: number }> = {
+  bed: { top: 0.45, bottom: 0.85 },
+  sofa: { top: 0.3, bottom: 0.8 },
+  chair: { top: 0.1, bottom: 0.5 },
+  table: { top: 0.02, bottom: 0.2 },
+  "coffee-table": { top: 0.05, bottom: 0.3 },
+  "floor-lamp": { top: 0.02, bottom: 0.18 },
+  "table-lamp": { top: 0.05, bottom: 0.4 },
+  plant: { top: 0.1, bottom: 0.5 },
+  "small-plant": { top: 0.1, bottom: 0.5 },
+};
+/** The same for the second colour, which can only be told apart when the background is plain. */
+const SECOND_AREAS: typeof COLOR_AREAS = {
+  chair: { top: 0.6, bottom: 1 },
+  table: { top: 0.4, bottom: 1 },
+  "coffee-table": { top: 0.5, bottom: 1 },
+  "floor-lamp": { top: 0.4, bottom: 0.9 },
+  "table-lamp": { top: 0.6, bottom: 0.95 },
+  plant: { top: 0.85, bottom: 1 },
+  "small-plant": { top: 0.7, bottom: 1 },
+};
+/** Furniture of a single material: the body is a darker shade of the fronts. */
+const ONE_MATERIAL = ["nightstand", "drawers", "sideboard", "bookcase", "wardrobe", "table", "coffee-table"];
+
+const darken = (color: string) => {
+  const channels = [1, 3, 5].map((start) => Math.round(parseInt(color.slice(start, start + 2), 16) * 0.78));
+  return `#${channels.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+};
+
+/** Takes from the photo what can be copied: the colours of things and the pictures on the wall. */
+export const dress = (
+  suggestion: Suggestion,
+  photo: HTMLCanvasElement,
+  pixels: ImageData,
+  subject?: Subject | null,
+): Suggestion => {
+  const { id, box } = suggestion;
+  if (id === "picture") return { ...suggestion, image: crop(photo, box) };
+  const piece = customObjects.find((custom) => custom.id === id)!;
+  if (!piece.colors.length || id === "mirror") return suggestion;
+  const [width, height] = [box.xmax - box.xmin, box.ymax - box.ymin];
+  const read = ({ top, bottom }: { top: number; bottom: number }, margin: number) =>
+    colorOf(
+      pixels,
+      {
+        xmin: box.xmin + width * margin,
+        xmax: box.xmax - width * margin,
+        ymin: box.ymin + height * top,
+        ymax: box.ymin + height * bottom,
+      },
+      subject?.has,
+    );
+  const color = read(COLOR_AREAS[id] ?? { top: 0.25, bottom: 0.75 }, 0.2);
+  if (!color) return suggestion;
+  const [, usual] = piece.colors;
+  if (!usual) return { ...suggestion, colors: [color] };
+  const area = SECOND_AREAS[id];
+  const second = subject && area && read(area, 0);
+  return { ...suggestion, colors: [color, second || (ONE_MATERIAL.includes(id) ? darken(color) : usual)] };
+};
