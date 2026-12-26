@@ -10,12 +10,13 @@ import {
   sizeOf,
   WALLS,
 } from "../design/design";
-import type { Design, Floor, Item, Pattern } from "../design/design";
+import type { Article, Design, Floor, Item, Pattern } from "../design/design";
 import { BACK, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
 import { openImage, toPhoto } from "../photo/image";
 import type { Stage } from "../scene/Stage";
-import { field, fillSelect, get } from "./dom";
+import { field, fillSelect, get, pieceButton } from "./dom";
 import { createItemAssistant } from "./item";
+import { createLibrary } from "./library";
 import { AXES, clamp, readSize, showSize } from "./measures";
 
 interface EditorHost {
@@ -192,7 +193,12 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     }
   };
 
-  const openItem = createItemAssistant(add);
+  const addArticle = ({ item: { uid: _uid, id, position: _position, ...look } }: Article) => add(id, look);
+  const library = createLibrary(addArticle, notify);
+  const openItem = createItemAssistant((article) => {
+    addArticle(article);
+    library.keep(article);
+  });
   get<HTMLInputElement>("item-file").addEventListener("change", async ({ currentTarget }) => {
     const input = currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -210,15 +216,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     const list = document.createElement("div");
     list.className = "catalog-list";
     for (const { id, name } of pieces) {
-      const button = document.createElement("button");
-      button.type = "button";
-      const image = new Image(72, 72);
-      image.loading = "lazy";
-      image.alt = "";
-      image.src = `${import.meta.env.BASE_URL}thumbs/${id}.webp`;
-      button.append(image, name);
-      button.addEventListener("click", () => add(id));
-      list.append(button);
+      list.append(pieceButton(`${import.meta.env.BASE_URL}thumbs/${id}.webp`, name, () => add(id)));
     }
     get("catalog").append(heading, list);
   };

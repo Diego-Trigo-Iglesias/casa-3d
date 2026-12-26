@@ -19,6 +19,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 - Poner una imagen tuya en una alfombra o en un cuadro.
 - Empezar con una habitación vacía a medida y dar a cada pared su color.
 - Añadir un artículo desde su foto: Casa 3D propone qué es, toma sus colores y crea una pieza parecida con las medidas que indiques.
+- Guardar esos artículos en «Mis artículos» para usarlos en otras habitaciones.
 - Cambiar el suelo y las medidas de la sala.
 - Alternar entre la vista 3D, el plano, el día y la noche.
 - Deshacer y rehacer, descargar una imagen o exportar el proyecto a un archivo. La sala también se guarda en el navegador.

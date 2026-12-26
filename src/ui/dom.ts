@@ -7,6 +7,19 @@ export const field = <T extends HTMLElement = HTMLInputElement>(form: HTMLFormEl
 export const fillSelect = (select: HTMLSelectElement, options: (readonly [value: string, text: string])[]) =>
   select.replaceChildren(...options.map(([value, text]) => new Option(text, value)));
 
+/** Button of the catalogue: a picture with its name. */
+export const pieceButton = (source: string, name: string, onClick: () => void) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  const image = new Image(72, 72);
+  image.loading = "lazy";
+  image.alt = "";
+  image.src = source;
+  button.append(image, name);
+  button.addEventListener("click", onClick);
+  return button;
+};
+
 export const download = (blob: Blob, name: string) => {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
