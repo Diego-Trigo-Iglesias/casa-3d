@@ -1,5 +1,7 @@
 # Casa 3D
 
+[![CI](https://github.com/Diego-Trigo-Iglesias/casa-3d/actions/workflows/ci.yml/badge.svg)](https://github.com/Diego-Trigo-Iglesias/casa-3d/actions/workflows/ci.yml)
+
 **English** · [Español](README.es.md)
 
 A realistic living room you can explore in the browser, built with Three.js and TypeScript.
