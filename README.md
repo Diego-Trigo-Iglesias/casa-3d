@@ -10,6 +10,12 @@ A realistic living room you can explore in the browser, built with Three.js and 
 
 ![Orbiting the living room, inspecting the chess set as clay and wireframe, then switching to night](docs/demo.gif)
 
+| Day                                                                                    | Night                                                                       |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| ![The living room lit by the sun through the window](docs/day.webp)                    | ![The same room lit by the ceiling lamp and the desk lamp](docs/night.webp) |
+| **Close-up**                                                                           | **Wireframe**                                                               |
+| ![Close-up of the chess set with its size, triangle count and author](docs/chess.webp) | ![The same chess set drawn as a wireframe](docs/wireframe.webp)             |
+
 ## What you can do
 
 - Look around and zoom with mouse, touch or wheel.
@@ -45,7 +51,13 @@ npm run dev
 | `npm test`       | Runs the tests                     |
 | `npm run format` | Formats the code                   |
 
+## Reuse it
+
+The soft shadows and depth of field do not depend on this room: `src/scene/Refiner.ts` averages the samples and works with any still Three.js scene. It also applies its own tone mapping and colour grading. The light and lens offsets for each sample are in `src/scene/lighting.ts` and `src/scene/Stage.ts`.
+
 To add an object, copy its `.glb` to `public/models` and describe its position in `src/data/objects.ts`.
+
+Found a bug or have an idea? [Open an issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues). If the project is useful to you, a star helps other people find it.
 
 ## Credits
 
