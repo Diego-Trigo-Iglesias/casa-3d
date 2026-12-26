@@ -1,7 +1,5 @@
 # Casa 3D
 
-[![CI](https://github.com/Diego-Trigo-Iglesias/casa-3d/actions/workflows/ci.yml/badge.svg)](https://github.com/Diego-Trigo-Iglesias/casa-3d/actions/workflows/ci.yml)
-
 Un salón realista que se explora desde el navegador, hecho con Three.js y TypeScript.
 
 **[Ver la demo](https://diego-trigo-iglesias.github.io/casa-3d/)**
