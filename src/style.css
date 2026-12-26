@@ -134,8 +134,9 @@ a {
 }
 
 .has-focus .objects,
+.is-decorating .objects,
 [data-state="unsupported"] .objects,
-[data-state="unsupported"] #time {
+[data-state="unsupported"] .top-actions button {
   visibility: hidden;
   opacity: 0;
 }
@@ -200,7 +201,7 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
-.panel fieldset {
+.segments {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   padding: 0;
@@ -208,7 +209,8 @@ a {
   border-radius: 22px;
 }
 
-.panel legend {
+.segments legend,
+.visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -216,19 +218,19 @@ a {
   clip-path: inset(50%);
 }
 
-.panel label {
+.segments label {
   position: relative;
   cursor: pointer;
 }
 
-.panel input {
+.segments input {
   position: absolute;
   inset: 0;
   opacity: 0;
   cursor: pointer;
 }
 
-.panel label span {
+.segments label span {
   display: grid;
   place-items: center;
   min-height: 44px;
@@ -237,17 +239,17 @@ a {
   font-weight: 600;
 }
 
-.panel input:checked + span {
+.segments input:checked + span {
   background: var(--accent);
   color: #1d1a17;
 }
 
-.panel input:focus-visible + span {
+.segments input:focus-visible + span {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
-.panel-steps {
+.pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
@@ -255,7 +257,8 @@ a {
 
 /* The object stays visible above the sheet (portrait) or beside the panel. */
 @media (max-width: 767px) and (orientation: portrait) {
-  .has-focus #scene {
+  .has-focus #scene,
+  .is-decorating #scene {
     height: 56dvh;
   }
 }
@@ -281,6 +284,296 @@ a {
     max-height: none;
     border-radius: 0;
     transform: none;
+  }
+}
+
+.editor {
+  align-content: start;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.editor-tools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.editor-tools .button {
+  padding: 0 8px;
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1d1a17;
+}
+
+.button:has(input:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.tab {
+  display: grid;
+  gap: 14px;
+}
+
+.catalog-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+}
+
+.catalog-list button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgb(246 241 234 / 8%);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.catalog-list button:hover {
+  border-color: var(--accent);
+}
+
+.catalog-list img {
+  max-width: 100%;
+  object-fit: contain;
+}
+
+h3 {
+  font-size: 0.9375rem;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  align-content: end;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.field:has(output) {
+  grid-template-columns: 1fr auto;
+}
+
+.field input,
+.field select,
+.found select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #1d1a17;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.field input[type="range"] {
+  grid-column: 1 / -1;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+}
+
+.field input[type="color"] {
+  padding: 4px;
+}
+
+.field input[type="file"] {
+  padding: 10px;
+  font-size: 0.875rem;
+}
+
+.field input:user-invalid {
+  border-color: #ff9d8a;
+}
+
+.measures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+
+.hint {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.error {
+  color: #ffb4a5;
+}
+
+.error:empty {
+  display: none;
+}
+
+dialog {
+  width: min(440px, calc(100vw - 2 * var(--gap)));
+  max-height: calc(100dvh - 2 * var(--gap));
+  margin: auto;
+  padding: 24px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #1d1a17;
+  color: var(--ink);
+}
+
+dialog[open] {
+  display: grid;
+  gap: 14px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+dialog p {
+  line-height: 1.5;
+}
+
+dialog form .button:only-child {
+  width: 100%;
+}
+
+dialog.wide {
+  width: min(1120px, calc(100vw - 2 * var(--gap)));
+}
+
+.photo-layout,
+.photo-layout > * {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+
+#photo-view {
+  width: 100%;
+  max-height: 64dvh;
+  overflow: visible;
+  touch-action: none;
+}
+
+#photo-view polygon {
+  fill: rgb(240 195 145 / 12%);
+  stroke: var(--accent);
+  stroke-width: calc(var(--unit) * 3px);
+  pointer-events: none;
+}
+
+#photo-view circle {
+  fill: var(--accent);
+  stroke: #1d1a17;
+  stroke-width: calc(var(--unit) * 3px);
+  cursor: move;
+}
+
+#photo-view circle:focus-visible {
+  outline: none;
+  stroke: #fff;
+  stroke-width: calc(var(--unit) * 6px);
+}
+
+#photo-view rect {
+  fill: none;
+  stroke: #9fd3ff;
+  stroke-width: calc(var(--unit) * 2px);
+}
+
+#photo-view rect.is-off {
+  opacity: 0.25;
+}
+
+#photo-view rect.is-current {
+  fill: rgb(159 211 255 / 25%);
+}
+
+.photo-layout progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.found {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.found legend {
+  padding: 0 0 8px;
+  font-weight: 600;
+}
+
+.found ul {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.found li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  justify-items: center;
+}
+
+@media (min-width: 860px) {
+  .photo-layout {
+    grid-template-columns: 1fr 320px;
+  }
+
+  .found ul {
+    max-height: 34dvh;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .source {
+    display: none;
+  }
+
+  .top h1 {
+    padding-inline: 12px;
+    font-size: 1rem;
+  }
+
+  .top-actions .button {
+    padding-inline: 12px;
   }
 }
 

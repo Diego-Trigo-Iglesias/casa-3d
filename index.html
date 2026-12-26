@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Casa 3D - Salón realista con Three.js</title>
+    <title>Casa 3D - Decora tu habitación en 3D desde una foto</title>
     <meta
       name="description"
-      content="Un salón realista que se explora desde el navegador: 20 objetos cotidianos con materiales PBR, luz de día o de noche y vista de detalle. Hecho con Three.js y TypeScript."
+      content="Sube una foto de tu habitación, conviértela en una escena 3D realista y prueba muebles, alfombras y colores. Gratis y sin que la foto salga del navegador."
     />
     <meta name="author" content="Diego Trigo Iglesias" />
     <meta name="theme-color" content="#1d1a17" />
@@ -14,10 +14,10 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="es_ES" />
-    <meta property="og:title" content="Casa 3D - Salón realista con Three.js" />
+    <meta property="og:title" content="Casa 3D - Decora tu habitación en 3D" />
     <meta
       property="og:description"
-      content="Explora 20 objetos cotidianos con materiales PBR y luz de día o de noche."
+      content="Sube una foto, obtén tu habitación en 3D y prueba cómo quedaría la decoración."
     />
     <meta property="og:url" content="https://diego-trigo-iglesias.github.io/casa-3d/" />
     <meta property="og:image" content="https://diego-trigo-iglesias.github.io/casa-3d/og.jpg" />
@@ -29,9 +29,11 @@
     <header class="top">
       <h1>Casa 3D</h1>
       <div class="top-actions">
+        <button type="button" id="open-start" class="button">Nueva</button>
+        <button type="button" id="decorate" class="button" aria-pressed="false">Decorar</button>
         <button type="button" id="time" class="button" aria-pressed="false">Noche</button>
         <a
-          class="button"
+          class="button source"
           href="https://github.com/Diego-Trigo-Iglesias/casa-3d"
           target="_blank"
           rel="noopener noreferrer"
@@ -44,7 +46,7 @@
       <section class="panel" id="panel" aria-labelledby="panel-name" tabindex="-1" hidden>
         <div class="panel-head">
           <h2 id="panel-name"></h2>
-          <button type="button" id="close" class="button" aria-label="Volver al salón">Cerrar</button>
+          <button type="button" id="close" class="button" aria-label="Volver a la habitación">Cerrar</button>
         </div>
         <p id="panel-description"></p>
         <dl>
@@ -61,23 +63,158 @@
             <dd><a id="panel-author" target="_blank" rel="noopener noreferrer"></a></dd>
           </div>
         </dl>
-        <fieldset>
+        <fieldset class="segments">
           <legend>Superficie</legend>
           <label><input type="radio" name="surface" value="texture" checked /><span>Textura</span></label>
           <label><input type="radio" name="surface" value="clay" /><span>Arcilla</span></label>
           <label><input type="radio" name="surface" value="wireframe" /><span>Malla</span></label>
         </fieldset>
-        <div class="panel-steps">
+        <div class="pair">
           <button type="button" id="previous" class="button">Anterior</button>
           <button type="button" id="next" class="button">Siguiente</button>
         </div>
       </section>
 
-      <nav class="objects" aria-label="Objetos del salón"><ul id="objects"></ul></nav>
+      <section class="panel editor" id="editor" aria-label="Decorar" hidden>
+        <div class="editor-tools">
+          <button type="button" id="undo" class="button">Deshacer</button>
+          <button type="button" id="redo" class="button">Rehacer</button>
+          <button type="button" id="plan" class="button" aria-pressed="false">Plano</button>
+        </div>
+        <fieldset class="segments">
+          <legend>Sección</legend>
+          <label><input type="radio" name="tab" value="add" checked /><span>Añadir</span></label>
+          <label><input type="radio" name="tab" value="piece" /><span>Pieza</span></label>
+          <label><input type="radio" name="tab" value="room" /><span>Habitación</span></label>
+        </fieldset>
+
+        <div class="tab" data-tab="add" id="catalog"></div>
+
+        <form class="tab" data-tab="piece" id="piece" hidden>
+          <label class="field"
+            >Pieza
+            <select name="uid"></select
+          ></label>
+          <p class="hint" id="piece-hint">Elige una pieza de la lista o tócala en la habitación.</p>
+          <div class="tab" id="piece-fields">
+            <p class="hint">Arrástrala para moverla. También con las flechas; R la gira y Supr la quita.</p>
+            <label class="field"
+              >Cambiar por
+              <select name="id"></select
+            ></label>
+            <label class="field" data-for="yaw">
+              Giro <output></output><input type="range" name="yaw" min="0" max="355" step="5" />
+            </label>
+            <label class="field" data-for="scale">
+              Tamaño <output></output><input type="range" name="scale" min="50" max="160" step="5" />
+            </label>
+            <div class="measures" data-for="size">
+              <label class="field">Ancho (cm) <input type="number" name="width" /></label>
+              <label class="field">Alto (cm) <input type="number" name="height" /></label>
+              <label class="field">Fondo (cm) <input type="number" name="depth" /></label>
+            </div>
+            <div class="pair" data-for="colors">
+              <label class="field"><span></span> <input type="color" name="color0" /></label>
+              <label class="field"><span></span> <input type="color" name="color1" /></label>
+            </div>
+            <label class="field" data-for="pattern"
+              >Dibujo
+              <select name="pattern"></select
+            ></label>
+            <label class="check" data-for="pattern"><input type="checkbox" name="round" /> Redonda</label>
+            <label class="field" data-for="image">
+              Usar una foto tuya <input type="file" name="image" accept="image/*" />
+            </label>
+            <button type="button" id="clear-image" class="button">Quitar la foto</button>
+            <div class="pair">
+              <button type="button" id="duplicate" class="button">Duplicar</button>
+              <button type="button" id="remove" class="button">Quitar</button>
+            </div>
+          </div>
+        </form>
+
+        <form class="tab" data-tab="room" id="room" hidden>
+          <div class="measures">
+            <label class="field">Ancho (m) <input type="number" name="width" step="0.05" required /></label>
+            <label class="field">Fondo (m) <input type="number" name="depth" step="0.05" required /></label>
+            <label class="field">Alto (m) <input type="number" name="height" step="0.05" required /></label>
+          </div>
+          <div class="pair">
+            <label class="field">Pared del fondo <input type="color" name="accent" /></label>
+            <label class="field">Otras paredes <input type="color" name="walls" /></label>
+          </div>
+          <div class="pair">
+            <label class="field"
+              >Suelo
+              <select name="floor"></select></label
+            ><label class="field">Color del suelo <input type="color" name="ground" /></label>
+          </div>
+          <button type="button" id="snapshot" class="button">Descargar imagen</button>
+          <button type="button" id="export" class="button">Exportar proyecto</button>
+          <p class="hint">La habitación se guarda sola en este navegador.</p>
+        </form>
+      </section>
+
+      <nav class="objects" aria-label="Objetos de la habitación"><ul id="objects"></ul></nav>
     </main>
 
+    <dialog id="start" aria-labelledby="start-title">
+      <h2 id="start-title">Tu habitación en 3D</h2>
+      <p>Sube una foto y prueba muebles, alfombras y colores antes de comprar.</p>
+      <label class="button primary">
+        Subir una foto <input type="file" id="photo-file" accept="image/*" class="visually-hidden" />
+      </label>
+      <div class="pair">
+        <button type="button" id="start-empty" class="button">Empezar vacía</button>
+        <button type="button" id="start-salon" class="button">Salón de ejemplo</button>
+      </div>
+      <label class="button">
+        Abrir un proyecto
+        <input type="file" id="project-file" accept="application/json,.json" class="visually-hidden" />
+      </label>
+      <p class="hint">La foto no sale de tu navegador.</p>
+      <p class="hint" id="start-warning" hidden>
+        Sustituye a la habitación actual. Expórtala antes si quieres conservarla.
+      </p>
+      <p class="error" id="start-error" role="alert"></p>
+      <form method="dialog"><button class="button" id="start-close">Cerrar</button></form>
+    </dialog>
+
+    <dialog id="photo" class="wide" aria-labelledby="photo-title">
+      <h2 id="photo-title">Ajusta la foto</h2>
+      <div class="photo-layout">
+        <div>
+          <p class="hint">
+            Lleva los cuatro puntos a las esquinas de la pared del fondo. Si una esquina no se ve, calcúlala.
+          </p>
+          <svg id="photo-view" role="group" aria-label="Foto con las esquinas de la pared">
+            <image />
+            <g id="photo-boxes"></g>
+            <polygon />
+          </svg>
+        </div>
+        <form id="photo-form">
+          <p id="photo-status" role="status"></p>
+          <progress id="photo-progress" max="1" aria-labelledby="photo-status"></progress>
+          <label class="field">
+            Altura del techo (m)
+            <input type="number" name="height" min="2" max="4.5" step="0.05" value="2.5" required />
+          </label>
+          <p class="hint" id="photo-size" role="status"></p>
+          <fieldset class="found">
+            <legend>Muebles encontrados</legend>
+            <ul id="photo-list"></ul>
+          </fieldset>
+          <div class="pair">
+            <button type="button" class="button" id="photo-cancel">Cancelar</button>
+            <button type="submit" class="button primary" id="photo-create">Crear</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
     <div class="loader" id="loader">
-      <p id="loader-text">Cargando el salón</p>
+      <p id="loader-text">Cargando la habitación</p>
       <progress id="loader-bar" max="1" value="0" aria-labelledby="loader-text"></progress>
     </div>
 
