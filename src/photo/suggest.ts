@@ -1,4 +1,4 @@
-import { findPiece } from "../data/objects";
+import { findPiece, kindOf } from "../data/objects";
 import type { CustomObject, Vec3 } from "../data/objects";
 import { createItem, ROOM_LIMITS, sizeOf } from "../design/design";
 import type { Design, Item, RoomSpec } from "../design/design";
@@ -99,12 +99,13 @@ export const suggestSize = (id: string, box: Detection["box"]): Vec3 => {
   const up = id === "rug" ? 2 : 1;
   const side = Math.sqrt(piece.size[0] * piece.size[up]);
   const stretch = Math.sqrt(width(box) / height(box));
-  return piece.size
+  const size = piece.size
     .with(0, limit(side * stretch, [piece.min[0], piece.max[0]]))
     .with(up, limit(side / stretch, [piece.min[up], piece.max[up]])) as Vec3;
+  return piece.isRound ? [size[0], size[1], size[0]] : size;
 };
 
-const isSeat = ({ id }: Suggestion) => id === "sofa" || id === "armchair";
+const isSeat = ({ id }: Suggestion) => ["sofa", "armchair"].includes(kindOf(id));
 const isSupport = ({ id }: Suggestion) => {
   const { category } = findPiece(id)!;
   // What is seen on a tall piece is usually in front of it.
@@ -171,6 +172,7 @@ const onFloor = (view: PhotoView, point: Point): Vec3 => {
 
 const NEAR_WALL = 0.9;
 const TALL = ["bookcase", "wardrobe", "floor-lamp", "plant", "drawers"];
+const isLow = ({ id }: { id: string }) => ["coffee-table", "pouf"].includes(kindOf(id));
 const BY_THE_WALL = ["sofa", "bed", "bookcase", "drawers", "sideboard", "wardrobe", "nightstand"];
 
 /** Builds the room of the photo with the pieces the person has confirmed. */
@@ -190,7 +192,7 @@ export const buildDesign = (
   /** Size for a piece that measures this in the photo, within what makes sense for it. */
   const fit = (id: string, real: number, tall?: number): Partial<Item> => {
     const piece = findPiece(id)! as CustomObject;
-    const wanted = [real, tall ?? piece.size[1], piece.size[2]];
+    const wanted = [real, tall ?? piece.size[1], piece.isRound ? real : piece.size[2]];
     return { size: wanted.map((side, axis) => limit(side, [piece.min[axis]!, piece.max[axis]!])) as Vec3 };
   };
 
@@ -210,7 +212,7 @@ export const buildDesign = (
     }
 
     const isAgainstBack = front[2] < piece.size[2] + 0.5;
-    const isWallPiece = BY_THE_WALL.includes(id);
+    const isWallPiece = BY_THE_WALL.includes(kindOf(id));
     const side =
       isAgainstBack || !isWallPiece
         ? 0
@@ -288,11 +290,11 @@ export const buildDesign = (
 
   /** Often only the top of a low table is seen, which puts it inside the sofa behind: brings it forward. */
   const clear = (item: Item): Item => {
-    if (item.id !== "coffee-table" && item.id !== "pouf") return item;
+    if (!isLow(item)) return item;
     const half = footprint(item);
     const [x, y, z] = item.position;
     const fronts = [...placed.values()]
-      .filter(({ id }) => id === "sofa" || id === "armchair" || id === "bed")
+      .filter(({ id }) => ["sofa", "armchair", "bed"].includes(kindOf(id)))
       .filter((other) => {
         const { x: wide, z: deep } = footprint(other);
         const [otherX, , otherZ] = other.position;
@@ -304,12 +306,12 @@ export const buildDesign = (
 
   // Furniture first: the rest leans on it.
   const isSmall = ({ id }: Suggestion) => findPiece(id)!.mount === "surface";
-  const isLow = ({ id }: Suggestion) => id === "coffee-table" || id === "pouf";
   const turn = (suggestion: Suggestion) => (isSmall(suggestion) ? 2 : isLow(suggestion) ? 1 : 0);
   for (const suggestion of [...suggestions].sort((a, b) => turn(a) - turn(b))) {
     const { colors, image } = suggestion;
     const item = { ...place(suggestion), ...(colors && { colors }), ...(image && { image }) };
-    placed.set(suggestion, settle(clear(item), room));
+    // Inside the room first: a table seen beyond the wall ends up in the sofa.
+    placed.set(suggestion, settle(clear(settle(item, room)), room));
   }
   return { version: 2, room, items: [...placed.values()] };
 };
