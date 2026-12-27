@@ -60,7 +60,8 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 **Speed.**
 
 - The first visit downloads about 230 KB. The detector (up to 36 MB) loads only with the first photo, and the models of the example room (11 MB) only when it is opened.
-- Resolution drops on its own while moving if the device cannot keep up. Still images keep all of it.
+- The app measures the refresh rate of the screen and waits for the graphics card before giving it more work, so that the page always responds (`src/scene/Pace.ts`).
+- Resolution drops on its own while moving if the device cannot keep up. The still image only gives some up when it would take more than about 4 seconds, and the downloaded one keeps all of it.
 - Shadows are redrawn only when something changes, and each material of a piece is a single draw call.
 
 **Accessibility.** Pieces can be chosen from a list and moved with the arrow keys. The corners of the photo also move with the keyboard, and the reduced motion preference is respected. Without WebGL, the page shows a picture and a notice.
@@ -81,18 +82,19 @@ There is no server, account or analytics. The detector is served with the site, 
 
 ## Development
 
-Requires Node.js 22.12 or later.
+Requires [Bun](https://bun.com) 1.5 and Node.js 22.12 or later, which Vite uses to build.
 
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
-| Command          | What it does                       |
-| ---------------- | ---------------------------------- |
-| `npm run build`  | Checks types and builds to `dist/` |
-| `npm test`       | Runs the tests                     |
-| `npm run format` | Formats the code                   |
+| Command          | What it does                               |
+| ---------------- | ------------------------------------------ |
+| `bun run build`  | Checks types and builds to `dist/`         |
+| `bun run verify` | Checks format, lint rules, types and tests |
+| `bun test`       | Runs the tests                             |
+| `bun fmt`        | Formats the code                           |
 
 To add a piece, describe it in `customObjects` (`src/data/objects.ts`; `like` marks it as another shape of a basic piece), write its builder in `src/scene/pieces/` and add a 144 px thumbnail to `public/thumbs`. The tests check that nothing is missing.
 

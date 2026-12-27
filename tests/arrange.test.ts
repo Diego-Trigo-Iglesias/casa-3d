@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import type { Vec3 } from "../src/data/objects";
 import { createItem, emptyDesign } from "../src/design/design";
 import { footprint } from "../src/design/placement";

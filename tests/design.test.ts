@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { salon, studio } from "../src/data/salon";
 import {
   createItem,
@@ -78,6 +78,7 @@ describe("proyecto", () => {
     expect(parseDesign(withWindow("techo"))).toBeNull();
   });
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- it breaks the design on purpose
   const change = (edit: (design: any) => void) => {
     const design = structuredClone(salon);
     edit(design);
