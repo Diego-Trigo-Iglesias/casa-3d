@@ -29,6 +29,7 @@ import { createLighting, SAMPLE_CYCLE } from "./lighting";
 import type { Lamp, Lighting, TimeOfDay } from "./lighting";
 import { disposeModel, loadModel, placeModel, setSurface } from "./models";
 import type { Model, Surface } from "./models";
+import { Pace } from "./Pace";
 import { Refiner } from "./Refiner";
 import { createFloorLoader, createRoom } from "./room";
 import type { Room } from "./room";
@@ -36,9 +37,8 @@ import type { Room } from "./room";
 const FOV = 42;
 const HOME = { target: new Vector3(0, 0.95, -1), direction: viewDirection(9, 6) };
 const TRAVEL_SECONDS = 1.3;
-/** Milliseconds per frame that feel smooth while moving. */
-const SMOOTH_FRAME = 22;
-const MIN_PREVIEW_SCALE = 0.4;
+/** Frames waiting for the graphics card. More would freeze the page when the person moves again. */
+const MAX_BACKLOG = 2;
 /** From far away with a long lens, the room looks like a floor plan. */
 const PLAN_FOV = 10;
 
@@ -91,8 +91,9 @@ export class Stage {
   private maxSamples = this.isTouch ? 48 : 96;
   private pixelRatio = Math.min(devicePixelRatio, this.isTouch ? 1.75 : 2);
   private lastFrame = 0;
-  /** The previous frame was also a preview, so the time between both says how fast they are. */
-  private isMoving = false;
+  /** What the previous frame drew: the time between two of the same kind says how fast they are. */
+  private lastDrawn: "nothing" | "preview" | "samples" = "nothing";
+  private pace = new Pace();
 
   private focused: Model | null = null;
   /** Fraction of the view covered on the right by the panel. It changes when a tablet is turned. */
@@ -105,6 +106,8 @@ export class Stage {
   private isReady = false;
   private isNight = false;
   private isPaused = false;
+  /** An image is being saved. */
+  private isPosing = false;
   /** Shaders for the refinement that are still being prepared. */
   private pending = 0;
 
@@ -116,6 +119,8 @@ export class Stage {
     this.renderer = new WebGLRenderer({ canvas, powerPreference: "high-performance" });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    // From near to far, and the room last: what is hidden behind something is never shaded.
+    this.renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
     this.refiner = new Refiner(this.renderer);
     this.probeGenerator = new PMREMGenerator(this.renderer);
     this.anisotropy = Math.min(this.isTouch ? 4 : 12, this.renderer.capabilities.getMaxAnisotropy());
@@ -140,6 +145,7 @@ export class Stage {
     canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
     canvas.addEventListener("webglcontextrestored", () => this.updateProbe());
     new ResizeObserver(() => this.resize()).observe(canvas);
+    this.renderer.setAnimationLoop((time) => this.frame(time));
   }
 
   /** Draws a design. Only what differs from the previous one is built again. */
@@ -302,11 +308,18 @@ export class Stage {
   async snapshot() {
     const selected = this.selected;
     this.select(null);
+    const { stillScale } = this.refiner;
+    // There is no hurry here: the image gets every pixel.
+    this.refiner.stillScale = 1;
+    this.isPosing = true;
     do await new Promise(requestAnimationFrame);
     while (this.samples < this.maxSamples);
+    this.isPosing = false;
     // The canvas can only be read in the same task that drew it.
     this.refiner.presentAverage();
     const image = await new Promise<Blob | null>((resolve) => this.canvas.toBlob(resolve, "image/png"));
+    this.refiner.stillScale = stillScale;
+    this.invalidate();
     if (!this.selected) this.select(selected);
     return image;
   }
@@ -369,7 +382,6 @@ export class Stage {
     this.camera.position.copy(position);
     this.controls.target.copy(target);
     this.limitControls();
-    this.renderer.setAnimationLoop((time) => this.frame(time));
     this.events.ready();
   }
 
@@ -505,6 +517,8 @@ export class Stage {
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(width, height, false);
     this.refiner.setSize(this.canvas.width, this.canvas.height);
+    // It is measured again, because a smaller window may be able to use every pixel.
+    this.refiner.stillScale = 1;
     const previousAspect = this.camera.aspect;
     this.camera.aspect = width / height;
     this.aimView();
@@ -516,11 +530,23 @@ export class Stage {
   }
 
   private frame(time: number) {
+    const { backlog } = this.refiner;
+    if (backlog >= MAX_BACKLOG) {
+      if (this.lastDrawn === "samples") this.pace.slowDown();
+      return;
+    }
     const elapsed = time - this.lastFrame;
     this.lastFrame = time;
-    if (this.isPaused) return;
+    const previous = this.lastDrawn;
+    this.lastDrawn = "nothing";
+    if (previous === "nothing") this.pace.rest(elapsed);
+    if (!this.isReady || this.isPaused) return;
     if (this.travel) this.advanceTravel();
-    else this.controls.update();
+    else {
+      // The view comes to rest in the same time on every screen.
+      this.controls.dampingFactor = 1 - 0.92 ** (Math.min(elapsed, 100) / (1000 / 60));
+      this.controls.update();
+    }
     this.room?.lookFrom(this.camera.position);
 
     if (this.samples < 0) {
@@ -528,14 +554,23 @@ export class Stage {
       this.keepCameraInside();
       this.scene.environmentIntensity = this.lighting.probe.moving;
       this.refiner.draw(this.scene, this.camera);
-      if (this.isMoving) this.adaptPreview(elapsed);
-      this.isMoving = true;
+      if (previous === "preview") {
+        const { previewScale } = this.refiner;
+        const next = this.pace.previewScale(previewScale, elapsed);
+        if (next < previewScale) this.refiner.previewScale = next;
+      }
+      this.lastDrawn = "preview";
       this.samples = 0;
       this.refiner.reset();
+      this.refiner.endFrame();
       return;
     }
-    this.isMoving = false;
-    if (this.samples < this.maxSamples && !this.pending) this.refine();
+    if (this.samples >= this.maxSamples || this.pending) return;
+    this.lastDrawn = "samples";
+    if (!this.isPosing) this.adaptStill(time, elapsed);
+    const batch = this.pace.samples(previous === "samples" && !backlog);
+    for (let i = 0; i < batch && this.samples < this.maxSamples; i++) this.refine();
+    this.refiner.endFrame();
   }
 
   /** Adds one sample and shows the average once it is smooth enough. */
@@ -547,7 +582,8 @@ export class Stage {
 
     const position = camera.position.clone();
     const quaternion = camera.quaternion.clone();
-    this.aimView(halton(index + 1, 2) - 0.5, halton(index + 1, 3) - 0.5);
+    const pixel = 1 / this.refiner.stillScale;
+    this.aimView((halton(index + 1, 2) - 0.5) * pixel, (halton(index + 1, 3) - 0.5) * pixel);
     if (this.focused) this.offsetLens(index);
 
     this.refiner.accumulate(this.scene, camera);
@@ -601,15 +637,15 @@ export class Stage {
     this.camera.updateMatrixWorld();
   }
 
-  /** Lowers the resolution of moving images until they are smooth. Still images keep all of it. */
-  private adaptPreview(elapsed: number) {
-    // Longer pauses come from loading, not from drawing.
-    if (elapsed < SMOOTH_FRAME * 1.4 || elapsed > 1000) return;
-    const { previewScale } = this.refiner;
-    // The cost grows with the area. Half steps, so that a single slow frame does not blur the image.
-    const step = Math.max(0.7, Math.sqrt(SMOOTH_FRAME / elapsed));
-    const next = Math.max(MIN_PREVIEW_SCALE, previewScale * ((1 + step) / 2));
-    if (next < previewScale) this.refiner.previewScale = next;
+  /** Draws the still image with fewer pixels when all its samples would take too long. */
+  private adaptStill(time: number, elapsed: number) {
+    const { stillScale, previewScale } = this.refiner;
+    const next = this.pace.stillScale(stillScale, this.samples, this.maxSamples, SAMPLE_CYCLE, time, elapsed);
+    if (next === stillScale) return;
+    this.refiner.stillScale = next;
+    // Moving has to be faster still, so it does not start with every pixel either.
+    this.refiner.previewScale = Math.min(previewScale, next * 0.7);
+    this.samples = 0;
   }
 
   private listenToClicks() {
