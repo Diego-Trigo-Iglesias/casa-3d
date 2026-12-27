@@ -32,12 +32,27 @@ const grey = (light: number) => {
 
 type Draw = (context: CanvasRenderingContext2D, size: number, random: () => number) => void;
 
+/** Plain weave: threads that pass over and under each other, round and lit along their middle. */
 const drawThreads: Draw = (context, size, random) => {
   const thread = size / 32;
   for (let row = 0; row < 32; row++) {
     for (let column = 0; column < 32; column++) {
-      context.fillStyle = grey(((row + column) % 2 === 0 ? 0.84 : 0.7) + random() * 0.16);
-      context.fillRect(column * thread, row * thread, thread, thread);
+      const [x, y] = [column * thread, row * thread];
+      const isAcross = (row + column) % 2 === 0;
+      const tone = 0.94 + random() * 0.06;
+      const round = context.createLinearGradient(x, y, isAcross ? x : x + thread, isAcross ? y + thread : y);
+      round.addColorStop(0, grey(tone * 0.78));
+      round.addColorStop(0.5, grey(tone));
+      round.addColorStop(1, grey(tone * 0.78));
+      context.fillStyle = round;
+      context.fillRect(x, y, thread, thread);
+      // Fibres along the thread.
+      context.fillStyle = "rgb(0 0 0 / 9%)";
+      for (let fibre = 0; fibre < 3; fibre++) {
+        const offset = Math.floor(random() * thread);
+        if (isAcross) context.fillRect(x, y + offset, thread, 1);
+        else context.fillRect(x + offset, y, 1, thread);
+      }
     }
   }
 };

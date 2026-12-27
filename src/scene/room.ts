@@ -120,7 +120,11 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
     place(mesh);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
-    if (isShell) shell.push(mesh);
+    if (isShell) {
+      shell.push(mesh);
+      // Drawn last, because the furniture hides much of it.
+      mesh.renderOrder = 1;
+    }
     return mesh;
   };
 
