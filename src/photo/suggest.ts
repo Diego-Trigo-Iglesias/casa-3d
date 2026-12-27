@@ -82,7 +82,7 @@ const OTHERS: Record<string, string> = {
   Television: "tv",
   Clock: "clock",
 };
-const MAX_SUGGESTIONS = 24;
+const MAX_SUGGESTIONS = 40;
 
 /** In a kitchen the low cabinets are the counter, the high ones hang, and the narrow tall one is the fridge. */
 const inKitchen = (id: string, box: Detection["box"], middle: number) => {
@@ -146,6 +146,26 @@ const supportOf = (box: Detection["box"], suggestions: Suggestion[]) =>
     })
     .sort((a, b) => width(a.box) * height(a.box) - width(b.box) * height(b.box))[0];
 
+/** Lowest score to look at, and to believe something without anything else that supports it. */
+export const LEAST_SCORE = 0.3;
+const SURE = 0.4;
+
+const isTableLike = ({ label }: Detection) => /^(Desk|Table)$/.test(label);
+/** Next to a table, a wide seat is a chair with the legs hidden, and a doubtful one is a chair half hidden. */
+const isAtTable = (box: Detection["box"], detections: Detection[]) =>
+  detections.some((other) => isTableLike(other) && other.score >= SURE && inside(box, other.box) > 0.1);
+
+/** Leaves out what the detector doubts about. */
+export const trust = (detections: Detection[]) =>
+  detections.filter(({ label, score, box }) => {
+    if (score >= SURE) return true;
+    // Often it is a piece of a chair that is already there.
+    const isNew = !detections.some(
+      (other) => other.label === "Chair" && other.score > score && overlap(other.box, box) > 0.2,
+    );
+    return label === "Chair" && isNew && isAtTable(box, detections);
+  });
+
 /** Turns what the detector saw into pieces of the catalogue. `wall`: middle and foot of the back wall, in pixels. */
 export const suggestPieces = (
   detections: Detection[],
@@ -171,13 +191,11 @@ export const suggestPieces = (
   };
 
   const reach = wall.foot - wall.middle;
-  // Next to a table, a wide seat is a chair with the legs hidden.
-  const isAtTable = (box: Detection["box"]) =>
-    detections.some(({ label, box: table }) => /^(Desk|Table)$/.test(label) && inside(box, table) > 0.1);
   for (const { label, box } of sorted)
     if (Object.hasOwn(FURNITURE, label)) {
       const usual = FURNITURE[label]!(box, reach * 2);
-      const isDining = label === "Chair" && (isAtTable(box) || (usual === "chair" && has("Desk", "Table")));
+      const isDining =
+        label === "Chair" && (isAtTable(box, detections) || (usual === "chair" && has("Desk", "Table")));
       const id = isDining ? "wood-chair" : usual;
       add(isKitchen && label === "Cabinet" ? inKitchen(id, box, wall.middle) : id, box);
     }
@@ -233,10 +251,11 @@ export const findEye = (
   foot: number,
 ): Eye | null => {
   const [, usual] = findPiece("chair")!.size;
-  const seats = detections.filter(({ label }) => label === "Chair");
+  const sure = detections.filter(({ score }) => score >= SURE);
+  const seats = sure.filter(({ label }) => label === "Chair");
   const chairs = seats.filter(({ box }) => {
     const isWhole = height(box) > width(box) * 1.5 && box.ymax < photo.height * 0.985;
-    const isHidden = detections.some(
+    const isHidden = sure.some(
       ({ label: other, box: front }) =>
         Object.hasOwn(FURNITURE, other) &&
         front.ymax > box.ymax + height(box) * 0.1 &&

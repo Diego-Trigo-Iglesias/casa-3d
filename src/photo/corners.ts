@@ -1,3 +1,4 @@
+import { FOCAL, levelQuad } from "./geometry";
 import type { Point, Quad } from "./geometry";
 import { CEILINGS } from "./suggest";
 import type { Detection, Eye } from "./suggest";
@@ -19,6 +20,7 @@ const OVERRUN_WEIGHT = 0.4;
 const USUAL_RISE = [1.25, 3.7] as const;
 /** Share of the outline that must follow an edge to trust the result. */
 const ENOUGH = 0.4;
+const ENOUGH_CORNER = 0.6;
 
 /** Whether something takes up so much of the photo that it may be the wall itself. */
 export const isWallSized = (box: Box, { width, height }: { width: number; height: number }) =>
@@ -59,17 +61,8 @@ type Outline = [
   farY: number,
 ];
 
-/**
- * Looks for the back wall as the outline with the most change of colour along its four sides and
- * along the seams that leave its corners. Null when no outline is clear enough. What is inside the
- * boxes hides the wall and does not count. `foot`: height at which the wall probably ends. `eye`: from where the photo was taken, if it is known.
- */
-export const findWall = (
-  image: ImageData,
-  boxes: Box[] = [],
-  foot?: number,
-  eye?: Eye | null,
-): Quad | null => {
+/** Edges of a photo and how well a line follows them. What is inside the boxes hides the wall and does not count. */
+const readEdges = (image: ImageData, boxes: Box[]) => {
   const { pixels, columns, rows, scale } = reduce(image);
   const hidden = new Uint8Array(columns * rows);
   for (const { xmin, ymin, xmax, ymax } of boxes.filter((box) => !isWallSized(box, image))) {
@@ -129,6 +122,22 @@ export const findWall = (
   /** Whether an edge goes on past a corner in the direction it had, which real corners do not do. */
   const followPast = (strength: Float32Array, [x, y]: Point, dx: number, dy: number) =>
     follow(strength, [x + dx * 0.25, y + dy * 0.25], [x + dx, y + dy]);
+  return { columns, rows, scale, upright, level, follow, followSeam, followPast };
+};
+
+/**
+ * Looks for the back wall as the outline with the most change of colour along its four sides and
+ * along the seams that leave its corners. Null when no outline is clear enough. What is inside the
+ * boxes does not count. `foot`: height at which the wall probably ends. `eye`: from where the photo was
+ * taken, if it is known.
+ */
+export const findWall = (
+  image: ImageData,
+  boxes: Box[] = [],
+  foot?: number,
+  eye?: Eye | null,
+): Quad | null => {
+  const { columns, rows, scale, upright, level, follow, followSeam, followPast } = readEdges(image, boxes);
   const toQuad = ([left, right, topLeft, topRight, bottomRight, bottomLeft]: Outline): Quad => [
     [left, topLeft],
     [right, topRight],
@@ -230,4 +239,102 @@ export const findWall = (
           );
   if (!best || record < ENOUGH) return null;
   return toQuad(best).map(([x, y]) => [(x + 0.5) / scale, (y + 0.5) / scale] as Point) as unknown as Quad;
+};
+
+/** Where two walls meet: x, top and bottom of the edge, angle in degrees and height of the horizon. */
+type Edge = [x: number, top: number, bottom: number, turn: number, horizon: number];
+/** Turned any less, one of the walls is seen from the front. */
+const TURNS = [22, 68] as const;
+/** What is lost for each photo width away from the middle. */
+const CENTRED = 0.3;
+
+/**
+ * Looks for the corner between two walls in a photo that shows neither of them from the front. The angle
+ * of the camera decides at once how the four seams that leave the corner run. Returns the wall that is seen
+ * best, up to the edge of the photo.
+ */
+export const findCorner = (image: ImageData, boxes: Box[] = [], eye?: Eye | null): Quad | null => {
+  const { columns, rows, scale, upright, follow, followSeam, followPast } = readEdges(image, boxes);
+  const focal = Math.max(columns, rows) * FOCAL;
+  const middle = eye ? eye.horizon * scale : rows / 2;
+  /** Points of the horizon towards which the right and the left wall run away. */
+  const runTo = (turn: number) => {
+    const slope = Math.tan((turn * Math.PI) / 180);
+    return [columns / 2 - focal * slope, columns / 2 + focal / slope] as const;
+  };
+  const score = ([x, top, bottom, turn, horizon]: Edge) => {
+    const rise = (bottom - top) / (bottom - horizon);
+    const isUsual =
+      turn >= TURNS[0] &&
+      turn <= TURNS[1] &&
+      Math.abs(x / columns - 0.5) < 0.38 &&
+      top > rows * -0.1 &&
+      bottom < rows * 1.05 &&
+      bottom - top > rows * 0.3 &&
+      Math.abs(horizon - middle) < rows * 0.15 &&
+      rise > USUAL_RISE[0] &&
+      rise < USUAL_RISE[1];
+    if (!isUsual) return -1;
+    const [right, left] = runTo(turn);
+    if (right > x - 5 || left < x + 5) return -1;
+    const [high, low] = [Math.max(2, top), Math.min(rows - 3, bottom)];
+    const seams = [top, bottom].flatMap((y) =>
+      [right, left].map((farX) => followSeam([x, y], [farX, horizon])),
+    );
+    const past =
+      followPast(upright, [x, top], 0, -rows * OVERRUN) + followPast(upright, [x, bottom], 0, rows * OVERRUN);
+    return (
+      (follow(upright, [x, high], [x, low]) + seams.reduce((sum, seam) => sum + seam, 0)) / 5 -
+      past * 0.05 -
+      (Math.abs(horizon - middle) / rows) * 0.4 -
+      // Whoever takes a photo of a corner aims at it.
+      Math.abs(x / columns - 0.5) * CENTRED
+    );
+  };
+
+  const starts: { edge: Edge; value: number }[] = [];
+  for (let x = 0.15; x < 0.86; x += 0.035)
+    for (let turn = 26; turn <= 66; turn += 8)
+      for (const lift of [-0.08, 0, 0.08])
+        for (let top = -0.02; top < 0.45; top += 0.05)
+          for (let bottom = 0.55; bottom < 1; bottom += 0.05) {
+            const edge: Edge = [x * columns, top * rows, bottom * rows, turn, middle + lift * rows];
+            starts.push({ edge, value: score(edge) });
+          }
+  let best = { edge: starts[0]!.edge, value: -1 };
+  for (const start of starts.sort((a, b) => b.value - a.value).slice(0, 40)) {
+    let { edge, value } = start;
+    for (const step of [4, 2, 1, 0.5]) {
+      let isBetter = true;
+      while (isBetter) {
+        isBetter = false;
+        for (const [i, side] of edge.entries())
+          for (const move of [-step, step]) {
+            const next = edge.with(i, side + move) as Edge;
+            const result = score(next);
+            if (result > value) [edge, value, isBetter] = [next, result, true];
+          }
+      }
+    }
+    if (value > best.value) best = { edge, value };
+  }
+  if (best.value < ENOUGH_CORNER) return null;
+
+  const [x, top, bottom, turn, horizon] = best.edge;
+  const [right, left] = runTo(turn);
+  const angle = (turn * Math.PI) / 180;
+  const isRight = (columns - x) * Math.sin(angle) > x * Math.cos(angle);
+  const farX = isRight ? right : left;
+  // Up to the edge of the photo, or less if the seams leave it before.
+  const growth = Math.min(
+    ((isRight ? columns - 1 : 0) - farX) / (x - farX),
+    (horizon + rows * 0.08) / Math.max(1, horizon - top),
+    (rows * 1.08 - horizon) / (bottom - horizon),
+  );
+  const at = (y: number): Point => [farX + (x - farX) * growth, horizon + (y - horizon) * growth];
+  const quad: Quad = isRight
+    ? [[x, top], at(top), at(bottom), [x, bottom]]
+    : [at(top), [x, top], [x, bottom], at(bottom)];
+  const full = quad.map(([a, b]) => [(a + 0.5) / scale, (b + 0.5) / scale] as Point) as unknown as Quad;
+  return levelQuad(full, image, horizon / scale);
 };

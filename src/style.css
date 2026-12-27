@@ -654,7 +654,8 @@ dialog.wide {
   }
 
   .found ul {
-    max-height: 34dvh;
+    /* What the rest of the dialog leaves, so that its buttons are always in view. */
+    max-height: max(120px, calc(100dvh - 450px));
     overflow-y: auto;
   }
 }

@@ -2,7 +2,7 @@ import { customObjects } from "../src/data/objects";
 import { paintAll } from "../src/design/design";
 import { describe, expect, it } from "vitest";
 import { footprint, roomBounds } from "../src/design/placement";
-import { findWall } from "../src/photo/corners";
+import { findCorner, findWall } from "../src/photo/corners";
 import { hitPlane, levelQuad, solveView } from "../src/photo/geometry";
 import type { Point, Quad } from "../src/photo/geometry";
 import { colorOf, findSubject } from "../src/photo/image";
@@ -13,6 +13,7 @@ import {
   guessPieces,
   suggestPieces,
   suggestSize,
+  trust,
 } from "../src/photo/suggest";
 import type { Detection } from "../src/photo/suggest";
 
@@ -302,6 +303,18 @@ describe("un comedor", () => {
     expect(yaws.sort((a, b) => a - b)).toEqual([0, 180]);
   });
 
+  it("solo se fía de una silla dudosa si está junto a una mesa y no repite otra", () => {
+    const seen = (label: string, score: number, xmin: number, xmax: number) => ({
+      ...detection(label, xmin, 500, xmax, 700),
+      score,
+    });
+    const table = seen("Desk", 0.8, 100, 500);
+    const [sure, beside] = [seen("Chair", 0.7, 100, 200), seen("Chair", 0.32, 300, 400)];
+    const [repeated, alone] = [seen("Chair", 0.32, 120, 220), seen("Chair", 0.32, 700, 800)];
+    const lamp = seen("Lamp", 0.32, 300, 400);
+    expect(trust([table, sure, beside, repeated, alone, lamp])).toEqual([table, sure, beside]);
+  });
+
   it("quita la ventana de donde cuelga un cuadro", () => {
     const shoot = camera(0, 0);
     const view = solveView(wallOf(shoot), image, 2.5)!;
@@ -446,7 +459,38 @@ describe("pared del fondo", () => {
     expect(Math.abs(right - 250) / width).toBeLessThan(0.03);
   });
 
+  it("en la foto de una esquina encuentra la arista y la pared que mejor se ve", () => {
+    // Walls at 40 and 50 degrees, seen by a level camera of 26 mm.
+    const focal = (width * 26) / 36;
+    const slope = Math.tan((50 * Math.PI) / 180);
+    const [x0, top, bottom, middle] = [150, 60, 185, height / 2];
+    const [right, left] = [width / 2 - focal * slope, width / 2 + focal / slope];
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const farX = x > x0 ? right : left;
+        const reach = (x - farX) / (x0 - farX);
+        const [high, low] = [middle + (top - middle) * reach, middle + (bottom - middle) * reach];
+        const wall = x > x0 ? [205, 200, 190] : [150, 150, 160];
+        data.set(
+          [...(y < high ? [245, 245, 245] : y > low ? [120, 80, 50] : wall), 255],
+          (y * width + x) * 4,
+        );
+      }
+    const image = { data, width, height } as unknown as ImageData;
+    const quad = findCorner(image)!;
+    expect(Math.abs(quad[0][0] - x0) / width).toBeLessThan(0.03);
+    expect(Math.abs(quad[0][1] - top) / height).toBeLessThan(0.05);
+    expect(Math.abs(quad[3][1] - bottom) / height).toBeLessThan(0.05);
+    expect(quad[1][0]).toBeGreaterThan(width * 0.8);
+    // The room goes at least as far as the camera.
+    const view = solveView(quad, image, 2.5)!;
+    expect(view.camera[0]).toBeGreaterThan(0);
+    expect(view.wallWidth).toBeGreaterThan(view.camera[0]);
+  });
+
   it("no se inventa una pared en una foto lisa", () => {
+    expect(findCorner(paint(Array(5).fill([180, 180, 180])))).toBeNull();
     expect(findWall(paint(Array(5).fill([180, 180, 180])))).toBeNull();
   });
 });

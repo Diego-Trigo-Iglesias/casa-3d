@@ -1,12 +1,21 @@
 import { findPiece } from "../data/objects";
 import type { Design } from "../design/design";
 import { ROOM_LIMITS } from "../design/design";
-import { findWall, isWallSized } from "../photo/corners";
+import { findCorner, findWall, isWallSized } from "../photo/corners";
 import { dress } from "../photo/dress";
 import { hitPlane, levelQuad, solveView } from "../photo/geometry";
 import type { Point, Quad } from "../photo/geometry";
 import { balance, openImage, readLook } from "../photo/image";
-import { bottom, buildDesign, contains, findEye, guessCeiling, suggestPieces } from "../photo/suggest";
+import {
+  bottom,
+  buildDesign,
+  contains,
+  findEye,
+  guessCeiling,
+  LEAST_SCORE,
+  suggestPieces,
+  trust,
+} from "../photo/suggest";
 import type { Detection, Eye, Suggestion } from "../photo/suggest";
 import { field, fillPieces, get } from "./dom";
 import { createSearch, ROOM_PARTS } from "./search";
@@ -31,6 +40,7 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
   const createButton = get<HTMLButtonElement>("photo-create");
 
   const markButton = get<HTMLButtonElement>("photo-mark");
+  const cornerButton = get<HTMLButtonElement>("photo-corner");
 
   let photo: HTMLCanvasElement | null = null;
   let corners: Point[] = [];
@@ -60,6 +70,31 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
     get("photo-size").textContent = solved
       ? `La pared mide unos ${metres.format(solved.wallWidth)} m de ancho. Podrás corregirlo después.`
       : "Revisa la altura y las esquinas: deben formar la pared, sin cruzarse.";
+  };
+
+  const setCorners = (next: Point[]) => {
+    corners = next;
+    const { top, foot } = wallEnds();
+    if (eye && !hasSetHeight) field(form, "height").valueAsNumber = guessCeiling(eye, { top, foot });
+    drawCorners();
+  };
+  const wallEnds = () => ({
+    top: (corners[0]![1] + corners[1]![1]) / 2,
+    foot: (corners[2]![1] + corners[3]![1]) / 2,
+  });
+
+  /** For a photo where two walls meet and none is seen from the front. */
+  const toggleCorner = () => {
+    const isCorner = cornerButton.getAttribute("aria-pressed") !== "true";
+    const wall = isCorner && findCorner(readPixels(photo!), boxesOf(detections), eye);
+    if (isCorner && !wall) {
+      get("photo-status").textContent =
+        "No encuentro la esquina. Lleva los cuatro puntos a la pared que mejor se vea.";
+      return;
+    }
+    cornerButton.setAttribute("aria-pressed", String(isCorner));
+    hasMovedCorners = true;
+    setCorners(wall ? [...wall] : guessCorners(photo!, detections, findFoot(photo!, detections), eye));
   };
 
   const moveCorner = (index: number, [x, y]: Point) => {
@@ -215,18 +250,17 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
       return "No se pudieron buscar los muebles. Puedes crear la habitación y añadirlos tú.";
     }
     // Nothing is as tall as the photo: that is a side wall taken for a wardrobe.
-    detections = seen.filter(({ box }) => box.ymax - box.ymin < photo!.height * 0.9);
+    detections = trust(seen).filter(({ box }) => box.ymax - box.ymin < photo!.height * 0.9);
     const end = findFoot(photo, detections);
     eye = findEye(detections, photo, end ?? photo.height * 0.7);
     if (!hasMovedCorners) corners = guessCorners(photo, detections, end, eye);
-    const [top, foot] = [(corners[0]![1] + corners[1]![1]) / 2, (corners[2]![1] + corners[3]![1]) / 2];
-    if (eye && !hasSetHeight) field(form, "height").valueAsNumber = guessCeiling(eye, { top, foot });
+    setCorners(corners);
+    const { top, foot } = wallEnds();
     found = suggestPieces(detections, { middle: (top + foot) / 2, foot }).map((suggestion) => ({
       suggestion,
       isWanted: true,
     }));
     drawFound();
-    drawCorners();
     return found.length
       ? "Desmarca lo que sobre y cambia lo que no encaje."
       : "No he visto muebles. Crea la habitación y decórala desde cero.";
@@ -252,6 +286,7 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
 
     hasMovedCorners = hasSetHeight = false;
     markButton.disabled = true;
+    cornerButton.setAttribute("aria-pressed", "false");
     setMarking(false);
     field(form, "height").value = field(form, "height").defaultValue;
     eye = null;
@@ -261,22 +296,17 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
     drawFound();
     drawCorners();
     dialog.showModal();
-    search.start(photo, 0.4, ROOM_PARTS, receive);
+    search.start(photo, LEAST_SCORE, ROOM_PARTS, receive);
   };
 
   const create = () => {
     const solved = solve();
     if (!photo || !solved) return;
-    const pixels = balance(photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height));
-    const look = readLook(
-      pixels,
-      corners as unknown as Quad,
-      detections.map(({ box }) => box),
-      (x, y) => {
-        const hit = hitPlane(solved, [x, y], 1, 0);
-        return Boolean(hit && hit[0] > 0 && hit[0] < solved.wallWidth && hit[2] > 0);
-      },
-    );
+    const pixels = balance(readPixels(photo));
+    const look = readLook(pixels, corners as unknown as Quad, boxesOf(detections), (x, y) => {
+      const hit = hitPlane(solved, [x, y], 1, 0);
+      return Boolean(hit && hit[0] > 0 && hit[0] < solved.wallWidth && hit[2] > 0);
+    });
     const wanted = found
       .filter(({ isWanted }) => isWanted)
       .map(({ suggestion }) => dress(suggestion, photo!, pixels));
@@ -292,6 +322,7 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
   form.addEventListener("input", drawCorners);
   field(form, "height").addEventListener("input", () => (hasSetHeight = true));
   markButton.addEventListener("click", () => setMarking(!isMarking()));
+  cornerButton.addEventListener("click", toggleCorner);
   get("photo-all").addEventListener("click", toggleAll);
   get("photo-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", stop);
@@ -323,6 +354,10 @@ const findFoot = (photo: HTMLCanvasElement, detections: Detection[]) => {
   return feet.length ? Math.min(height * 0.85, Math.min(...feet) - height * 0.03) : undefined;
 };
 
+const readPixels = (photo: HTMLCanvasElement) =>
+  photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height);
+const boxesOf = (detections: Detection[]) => detections.map(({ box }) => box);
+
 /** First guess of the back wall: the one in the photo or, if it is not clear, the usual one. */
 const guessCorners = (
   photo: HTMLCanvasElement,
@@ -331,13 +366,8 @@ const guessCorners = (
   eye?: Eye | null,
 ): Point[] => {
   const { width, height } = photo;
-  const pixels = photo.getContext("2d")!.getImageData(0, 0, width, height);
-  const wall = findWall(
-    pixels,
-    detections.map(({ box }) => box),
-    foot,
-    eye,
-  );
+  const [pixels, boxes] = [readPixels(photo), boxesOf(detections)];
+  const wall = findWall(pixels, boxes, foot, eye) ?? findCorner(pixels, boxes, eye);
   if (wall) return [...wall];
   const floor = foot ?? height * 0.7;
   return [

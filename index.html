@@ -156,12 +156,28 @@
             <label class="field">Alto (m) <input type="number" name="height" step="0.05" required /></label>
           </div>
           <fieldset class="walls">
-            <legend>Color de las paredes</legend>
+            <legend>Paredes</legend>
             <div class="pair">
               <label class="field">Fondo <input type="color" name="wall-back" /></label>
+              <label class="field"
+                >Acabado
+                <select name="cover-back" aria-label="Acabado de la pared del fondo"></select
+              ></label>
               <label class="field">Frente <input type="color" name="wall-front" /></label>
+              <label class="field"
+                >Acabado
+                <select name="cover-front" aria-label="Acabado de la pared del frente"></select
+              ></label>
               <label class="field">Izquierda <input type="color" name="wall-left" /></label>
+              <label class="field"
+                >Acabado
+                <select name="cover-left" aria-label="Acabado de la pared izquierda"></select
+              ></label>
               <label class="field">Derecha <input type="color" name="wall-right" /></label>
+              <label class="field"
+                >Acabado
+                <select name="cover-right" aria-label="Acabado de la pared derecha"></select
+              ></label>
             </div>
             <button type="button" id="paint-all" class="button">Todas como la del fondo</button>
           </fieldset>
@@ -223,6 +239,9 @@
             <g id="photo-boxes"></g>
             <polygon />
           </svg>
+          <button type="button" class="button" id="photo-corner" aria-pressed="false">
+            La foto es de una esquina
+          </button>
         </div>
         <form id="photo-form">
           <p id="photo-status" role="status"></p>

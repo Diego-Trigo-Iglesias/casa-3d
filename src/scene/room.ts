@@ -20,7 +20,7 @@ import type { BufferGeometry, Material, MeshStandardMaterialParameters } from "t
 import { WALLS } from "../design/design";
 import type { RoomSpec, Wall } from "../design/design";
 import { roomBounds } from "../design/placement";
-import { floorFinishes, plasterBump } from "./materials";
+import { floorFinishes, plasterBump, wallCoverings } from "./materials";
 
 const loader = new TextureLoader();
 
@@ -125,12 +125,17 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
   };
 
   // Single-sided planes: a wall disappears when the camera goes behind it.
-  const paint = (color: string) => new MeshStandardMaterial({ ...relief, color, shadowSide: DoubleSide });
+  const paint = (color: string, finish: MeshStandardMaterialParameters = relief) =>
+    new MeshStandardMaterial({ ...finish, color, shadowSide: DoubleSide });
+  const cover = (wall: Wall) => {
+    const covering = spec.coverings?.[wall];
+    return paint(spec.walls[wall], covering && wallCoverings[covering]());
+  };
   const walls = {
-    back: paint(spec.walls.back),
-    left: paint(spec.walls.left),
-    right: paint(spec.walls.right),
-    front: paint(spec.walls.front),
+    back: cover("back"),
+    left: cover("left"),
+    right: cover("right"),
+    front: cover("front"),
   };
   const ceilingMaterial = paint("#f6f3ec");
   const floorMaterial = new MeshStandardMaterial({ ...ground, shadowSide: DoubleSide });
