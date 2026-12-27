@@ -7,6 +7,7 @@ import {
   Vector3,
 } from "three";
 import type { BufferGeometry, MeshStandardMaterialParameters, Texture } from "three";
+import type { Covering } from "../design/design";
 
 /** Repeatable numbers: the same grain is drawn on every visit. */
 const createRandom = (seed: number) => () => {
@@ -81,6 +82,42 @@ const drawPlanks: Draw = (context, size, random) => {
   }
 };
 
+/** Boards from the floor to the ceiling. */
+const drawBoards: Draw = (context, size, random) => {
+  const width = size / PLANKS;
+  context.translate(0, size);
+  context.rotate(-Math.PI / 2);
+  for (let board = 0; board < PLANKS; board++) {
+    drawGrain(context, board * width, width, 0.8 + random() * 0.18, random);
+    context.fillStyle = "rgb(20 10 5 / 60%)";
+    context.fillRect(0, board * width, size, 3);
+  }
+};
+
+/** Rows of blocks, each one shifted half a block from the one below. */
+const drawBlocks =
+  (columns: number, rows: number, joint: number, [darkest, lightest]: [number, number], grit: number): Draw =>
+  (context, size, random) => {
+    context.fillStyle = grey(joint);
+    context.fillRect(0, 0, size, size);
+    const [width, height] = [size / columns, size / rows];
+    const gap = size / 128;
+    for (let row = 0; row < rows; row++)
+      for (let column = 0; column < columns; column++) {
+        const tone = darkest + random() * (lightest - darkest);
+        const x = (column + (row % 2) / 2) * width;
+        // The last block of a shifted row goes on at the start.
+        for (const left of [x, x - size]) {
+          context.fillStyle = grey(tone);
+          context.fillRect(left + gap / 2, row * height + gap / 2, width - gap, height - gap);
+        }
+      }
+    for (let i = 0; i < size * grit; i++) {
+      context.fillStyle = `rgb(${random() < 0.5 ? "0 0 0" : "255 255 255"} / ${random() * 0.12})`;
+      context.fillRect(random() * size, random() * size, 1 + random() * size * 0.03, 1 + random() * 3);
+    }
+  };
+
 const drawTiles: Draw = (context, size, random) => {
   context.fillStyle = grey(0.68);
   context.fillRect(0, 0, size, size);
@@ -140,6 +177,17 @@ const planks = shared(1.44, drawPlanks);
 const tiles = shared(1.2, drawTiles);
 const pile = shared(0.5, drawPile);
 const plaster = shared(1.6, drawPlaster);
+
+const boards = shared(1.12, drawBoards);
+const stones = shared(1.2, drawBlocks(2, 4, 0.45, [0.72, 0.95], 12));
+const bricks = shared(1, drawBlocks(4, 14, 0.98, [0.66, 0.86], 4));
+
+/** Finishes of a wall that is not just painted. They take its colour. */
+export const wallCoverings: Record<Covering, () => MeshStandardMaterialParameters> = {
+  wood: () => ({ ...boards(), roughness: 0.6, bumpScale: 1.5 }),
+  stone: () => ({ ...stones(), roughness: 0.9, bumpScale: 3 }),
+  brick: () => ({ ...bricks(), roughness: 0.95, bumpScale: 3 }),
+};
 
 /** Finishes of the floor that take their colour from the design. */
 export const floorFinishes = {

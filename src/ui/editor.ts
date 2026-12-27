@@ -2,6 +2,8 @@ import { catalog, CATEGORIES, customObjects, findPiece, nameOf, objects } from "
 import type { Category, Vec3 } from "../data/objects";
 import {
   createItem,
+  COVERINGS,
+  coverWall,
   FLOORS,
   WINDOWS,
   PATTERNS,
@@ -11,7 +13,7 @@ import {
   swapPiece,
   WALLS,
 } from "../design/design";
-import type { Article, Design, Floor, Item, Pattern } from "../design/design";
+import type { Article, Covering, Design, Floor, Item, Pattern } from "../design/design";
 import { BACK, canHold, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
 import { openImage, toPhoto } from "../photo/image";
 import type { Stage } from "../scene/Stage";
@@ -130,7 +132,10 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     for (const name of [...AXES, "ground", "floor"] as const)
       field(roomForm, name).value = String(room[name]);
     field(roomForm, "window").value = room.window ?? "left";
-    for (const wall of WALLS) field(roomForm, `wall-${wall}`).value = room.walls[wall];
+    for (const wall of WALLS) {
+      field(roomForm, `wall-${wall}`).value = room.walls[wall];
+      field(roomForm, `cover-${wall}`).value = room.coverings?.[wall] ?? "";
+    }
 
     const item = current();
     // The parquet is a photo and keeps its own colour.
@@ -261,6 +266,11 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   fillSelect(field<HTMLSelectElement>(pieceForm, "pattern"), Object.entries(PATTERNS));
   fillSelect(field<HTMLSelectElement>(roomForm, "floor"), Object.entries(FLOORS));
   fillSelect(field<HTMLSelectElement>(roomForm, "window"), Object.entries(WINDOWS));
+  for (const wall of WALLS)
+    fillSelect(field<HTMLSelectElement>(roomForm, `cover-${wall}`), [
+      ["", "Pintura"],
+      ...Object.entries(COVERINGS),
+    ]);
   for (const name of AXES) {
     const [min, max] = ROOM_LIMITS[name];
     Object.assign(field(roomForm, name), { min: String(min), max: String(max) });
@@ -305,11 +315,15 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     }
     const wall = WALLS.find((side) => name === `wall-${side}`);
     if (wall) return commit({ ...design(), room: { ...room, walls: { ...room.walls, [wall]: value } } });
+    const covered = WALLS.find((side) => name === `cover-${side}`);
+    if (covered) return commit({ ...design(), room: coverWall(room, covered, value as Covering | "") });
     commit({ ...design(), room: { ...room, [name]: name === "floor" ? (value as Floor) : value } });
   });
   get("paint-all").addEventListener("click", () => {
     const { room } = design();
-    commit({ ...design(), room: { ...room, walls: paintAll(room.walls.back) } });
+    const covering = room.coverings?.back ?? "";
+    const covered = WALLS.reduce((spec, wall) => coverWall(spec, wall, covering), room);
+    commit({ ...design(), room: { ...covered, walls: paintAll(room.walls.back) } });
   });
   get("duplicate").addEventListener("click", duplicate);
   get("remove").addEventListener("click", remove);

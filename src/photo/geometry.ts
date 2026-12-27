@@ -8,7 +8,9 @@ export type Quad = readonly [Point, Point, Point, Point];
  * shortcut: assumes the main camera of a phone (26 mm equivalent), so an ultra-wide photo gives wrong depths;
  * read the focal length from EXIF if that turns out to matter.
  */
-const FOCAL = 26 / 36;
+export const FOCAL = 26 / 36;
+/** Least distance from the camera to the side walls, in metres. */
+const FROM_CAMERA = 0.3;
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [
@@ -100,7 +102,10 @@ export const solveView = (
   const corner = scaled(origin, 1 / scale);
 
   const camera: Vec3 = [-dot(corner, horizontal), height + dot(corner, vertical), dot(corner, inwards)];
-  const wallWidth = Math.hypot(...across) / scale;
+  // In a photo of a corner the wall goes on beyond what is seen, at least as far as the camera.
+  const before = Math.max(0, FROM_CAMERA - camera[0]);
+  camera[0] += before;
+  const wallWidth = Math.max(before + Math.hypot(...across) / scale, camera[0] + FROM_CAMERA);
   if (![...camera, wallWidth].every(Number.isFinite) || camera[2] <= 0.3) return null;
 
   return {

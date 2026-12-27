@@ -5,6 +5,7 @@ import {
   emptyDesign,
   History,
   parseArticles,
+  coverWall,
   parseDesign,
   sizeOf,
   swapPiece,
@@ -60,6 +61,15 @@ describe("cambiar de forma", () => {
 describe("proyecto", () => {
   it.each([salon, studio])("se guarda y se recupera igual", (design) => {
     expect(parseDesign(JSON.stringify(design))).toEqual(design);
+  });
+
+  it("acepta los acabados de pared que existen, y ninguno más", () => {
+    const covered = coverWall(coverWall(salon.room, "back", "wood"), "left", "brick");
+    const read = (room: unknown) => parseDesign(JSON.stringify({ ...salon, room }));
+    expect(read(covered)!.room.coverings).toEqual({ back: "wood", left: "brick" });
+    expect(coverWall(covered, "back", "").coverings).toEqual({ left: "brick" });
+    expect(read({ ...salon.room, coverings: { back: "oro" } })).toBeNull();
+    expect(read({ ...salon.room, coverings: { techo: "wood" } })).toBeNull();
   });
 
   it("acepta la ventana en cualquier pared, y en ninguna otra parte", () => {

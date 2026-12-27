@@ -24,12 +24,18 @@ export const WINDOWS: Record<Wall, string> = {
   front: "Pared del frente",
 };
 
+/** What a wall is finished with. The rest are painted. */
+export const COVERINGS = { wood: "Madera", stone: "Piedra", brick: "Ladrillo" } as const;
+export type Covering = keyof typeof COVERINGS;
+
 export interface RoomSpec {
   width: number;
   depth: number;
   height: number;
   /** Colour of each wall. */
   walls: Record<Wall, string>;
+  /** Finish of the walls that are not just painted. */
+  coverings?: Partial<Record<Wall, Covering>>;
   /** Wall with the window. Default: the left one. */
   window?: Wall;
   floor: Floor;
@@ -71,6 +77,12 @@ export const paintAll = (color: string): RoomSpec["walls"] => ({
   right: color,
   front: color,
 });
+
+/** Empty: just painted. */
+export const coverWall = (room: RoomSpec, wall: Wall, covering: Covering | ""): RoomSpec => {
+  const { [wall]: _, ...rest } = room.coverings ?? {};
+  return { ...room, coverings: covering ? { ...rest, [wall]: covering } : rest };
+};
 
 export const emptyDesign = (): Design => ({
   version: 2,
@@ -164,6 +176,11 @@ export const parseDesign = (text: string): Design | null => {
     isRecord(walls) &&
     WALLS.every((wall) => isColor(walls[wall])) &&
     isColor(room.ground) &&
+    (room.coverings === undefined ||
+      (isRecord(room.coverings) &&
+        Object.entries(room.coverings).every(
+          ([wall, covering]) => WALLS.includes(wall as Wall) && isKeyOf(covering, COVERINGS),
+        ))) &&
     (room.window === undefined || WALLS.includes(room.window as Wall)) &&
     isKeyOf(room.floor, FLOORS);
   if (!isRoom || items.length > MAX_ITEMS || !items.every(isItem)) return null;

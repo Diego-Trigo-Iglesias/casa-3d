@@ -45,11 +45,30 @@ export const moveApart = (item: Item, others: Item[], room: RoomSpec): Item => {
 
 type Side = "left" | "right" | "back" | "front";
 const FACING: Record<Side, number> = { left: 90, right: 270, back: 0, front: 180 };
-const OPPOSITE: Record<Side, Side> = { left: "right", right: "left", back: "front", front: "back" };
+/** Where a chair goes when there is no place for it on its side: opposite, and then at the ends. */
+const OTHERWISE: Record<Side, Side[]> = {
+  left: ["right", "back", "front"],
+  right: ["left", "back", "front"],
+  back: ["front", "left", "right"],
+  front: ["back", "left", "right"],
+};
 
 /** Chairs in a photo are only roughly placed: lines them up around their table, facing it. */
 export const seatAround = (items: Item[], room: RoomSpec): Item[] => {
   const tables = items.filter(isTable);
+  const bounds = roomBounds(room);
+  /** What a chair lacks to fit between a table and the wall on that side. */
+  const lack = (table: Item, side: Side, chair: Item) => {
+    const [x, , z] = table.position;
+    const half = footprint(table);
+    const gap = {
+      left: x - half.x - bounds.left,
+      right: bounds.right - x - half.x,
+      back: z - half.z - bounds.back,
+      front: bounds.front - z - half.z,
+    }[side];
+    return Math.max(0, sizeOf(chair)[2] - TUCK - gap);
+  };
   const seats = new Map<Item, Record<Side, Item[]>>();
   for (const chair of items.filter(isChair)) {
     const options = tables.map((table) => {
@@ -68,13 +87,24 @@ export const seatAround = (items: Item[], room: RoomSpec): Item[] => {
     const { x, z } = footprint(nearest.table);
     const fits = (side: Side) =>
       (taken[side].length + 1) * wide * SQUEEZE <= (side === "left" || side === "right" ? z : x) * 2;
-    const free = [nearest.side, OPPOSITE[nearest.side]].find(fits);
+    const free = [nearest.side, ...OTHERWISE[nearest.side]].find(
+      (side) => fits(side) && (side === nearest.side || !lack(nearest.table, side, chair)),
+    );
     // More chairs than places: the rest stay where they were seen.
     if (free) taken[free].push(chair);
   }
 
   const seated = new Map<Item, Item>();
-  for (const [table, taken] of seats)
+  for (const [seen, taken] of seats) {
+    // A table with someone behind it is not against the wall.
+    const need = (side: Side) => Math.max(0, ...taken[side].map((chair) => lack(seen, side, chair)));
+    const [x0, y0, z0] = seen.position;
+    const table = moveApart(
+      { ...seen, position: [x0 + need("left") - need("right"), y0, z0 + need("back") - need("front")] },
+      tables.filter((other) => other !== seen).map((other) => seated.get(other) ?? other),
+      room,
+    );
+    seated.set(seen, table);
     for (const side of Object.keys(taken) as Side[]) {
       const isAcross = side === "left" || side === "right";
       const axis = isAcross ? 2 : 0;
@@ -89,5 +119,6 @@ export const seatAround = (items: Item[], room: RoomSpec): Item[] => {
         seated.set(chair, settle({ ...chair, position, yaw: FACING[side] }, room));
       });
     }
+  }
   return items.map((item) => seated.get(item) ?? item);
 };

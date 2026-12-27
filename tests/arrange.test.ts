@@ -37,6 +37,14 @@ describe("sillas alrededor de una mesa", () => {
     expect(seats.filter(({ yaw }) => yaw === 0)).toHaveLength(1);
   });
 
+  it("separa de la pared la mesa que tiene a alguien detrás", () => {
+    const back = createItem("table", [0, 0, -1.8]);
+    const [moved, seated] = seatAround([back, chair(0, -2)], room);
+    const gap = moved!.position[2] - footprint(moved!).z - (seated!.position[2] - footprint(seated!).z);
+    expect(seated!.yaw).toBe(0);
+    expect(gap).toBeGreaterThan(0.2);
+  });
+
   it("deja donde está la que no tiene mesa cerca", () => {
     const alone = chair(-1.5, 1.9);
     expect(seatAround([table, alone], room)[1]).toBe(alone);
