@@ -1,4 +1,4 @@
-import { customObjects } from "../data/objects";
+import { customObjects, kindOf } from "../data/objects";
 import { colorOf, crop } from "./image";
 import type { Subject } from "./image";
 import type { Suggestion } from "./suggest";
@@ -24,6 +24,8 @@ const SECOND_AREAS: typeof COLOR_AREAS = {
   "table-lamp": { top: 0.6, bottom: 0.95 },
   plant: { top: 0.85, bottom: 1 },
   "small-plant": { top: 0.7, bottom: 1 },
+  "swivel-armchair": { top: 0.85, bottom: 1 },
+  "padded-bed": { top: 0.02, bottom: 0.2 },
 };
 /** Furniture of a single material: the body is a darker shade of the fronts. */
 const ONE_MATERIAL = ["nightstand", "drawers", "sideboard", "bookcase", "wardrobe", "table", "coffee-table"];
@@ -56,11 +58,12 @@ export const dress = (
       },
       subject?.has,
     );
-  const color = read(COLOR_AREAS[id] ?? { top: 0.25, bottom: 0.75 }, 0.2);
+  const kind = kindOf(id);
+  const color = read(COLOR_AREAS[kind] ?? { top: 0.25, bottom: 0.75 }, 0.2);
   if (!color) return suggestion;
   const [, usual] = piece.colors;
   if (!usual) return { ...suggestion, colors: [color] };
-  const area = SECOND_AREAS[id];
+  const area = SECOND_AREAS[id] ?? SECOND_AREAS[kind];
   const second = subject && area && read(area, 0);
-  return { ...suggestion, colors: [color, second || (ONE_MATERIAL.includes(id) ? darken(color) : usual)] };
+  return { ...suggestion, colors: [color, second || (ONE_MATERIAL.includes(kind) ? darken(color) : usual)] };
 };

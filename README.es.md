@@ -14,7 +14,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 **Decorarla.**
 
-- Añadir alfombras, sofás, camas, mesas, almacenaje, lámparas, plantas, cuadros y espejos: 24 tipos de piezas, de cualquier tamaño y color.
+- Añadir alfombras, sofás, camas, mesas, almacenaje, lámparas, plantas, cuadros y espejos: 33 tipos de piezas, de cualquier tamaño y color.
 - Arrastrar, girar, cambiar, duplicar y quitar. Lo que está sobre una mesa se mueve con ella.
 - Poner una imagen tuya en una alfombra o en un cuadro.
 - Empezar con una habitación vacía a medida y dar a cada pared su color.
@@ -87,7 +87,7 @@ npm run dev
 
 La demo se publica en GitHub Pages desde la rama `gh-pages`.
 
-Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`), escribe cómo se construye en `src/scene/furniture.ts` y añade una miniatura de 144 px en `public/thumbs`. Los tests comprueban que no falte nada.
+Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`; `like` la marca como otra forma de una pieza básica), escribe cómo se construye en `src/scene/furniture.ts` y añade una miniatura de 144 px en `public/thumbs`. Los tests comprueban que no falte nada.
 
 ¿Has visto un fallo o tienes una idea? [Abre un issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues).
 

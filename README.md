@@ -16,7 +16,7 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 **Decorate it.**
 
-- Add rugs, sofas, beds, tables, storage, lamps, plants, pictures and mirrors: 24 kinds of pieces, in any size and colour.
+- Add rugs, sofas, beds, tables, storage, lamps, plants, pictures and mirrors: 33 kinds of pieces, in any size and colour.
 - Drag, rotate, swap, duplicate and remove. What stands on a table moves with it.
 - Put your own image on a rug or a picture.
 - Start with an empty room made to measure and give each wall its own colour.
@@ -87,7 +87,7 @@ npm run dev
 | `npm test`       | Runs the tests                     |
 | `npm run format` | Formats the code                   |
 
-To add a piece, describe it in `customObjects` (`src/data/objects.ts`), write its builder in `src/scene/furniture.ts` and add a 144 px thumbnail to `public/thumbs`. The tests check that nothing is missing.
+To add a piece, describe it in `customObjects` (`src/data/objects.ts`; `like` marks it as another shape of a basic piece), write its builder in `src/scene/furniture.ts` and add a 144 px thumbnail to `public/thumbs`. The tests check that nothing is missing.
 
 Found a bug or have an idea? [Open an issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues).
 

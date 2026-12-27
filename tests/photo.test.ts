@@ -138,6 +138,27 @@ describe("de la foto a la sala", () => {
     expect(gap).toBeGreaterThan(0.1);
   });
 
+  it("coloca las otras formas de un mueble como a la básica", () => {
+    const seen = suggestPieces(
+      [boxAt("Couch", 2, 1, 2, 0.8), boxAt("Coffee table", 2, 0.9, 1, 0.1, 0.4)],
+      wall,
+    );
+    const place = (sofa: string, table: string) =>
+      buildDesign(
+        view,
+        seen.map((suggestion) => ({ ...suggestion, id: suggestion.id === "sofa" ? sofa : table })),
+        look,
+      ).items;
+    const [basic] = place("sofa", "coffee-table");
+    const [chester, round] = place("chester", "round-coffee-table");
+    const back = (item: typeof basic) => item!.position[2] - footprint(item!).z;
+    expect(back(chester)).toBeCloseTo(back(basic), 2);
+    expect(round!.size![2]).toBe(round!.size![0]);
+    expect(round!.position[2] - footprint(round!).z).toBeGreaterThan(
+      chester!.position[2] + footprint(chester!).z + 0.1,
+    );
+  });
+
   it("no manda al infinito lo que queda por encima del horizonte o fuera de la foto", () => {
     const strange = [
       detection("Couch", -50, 10, 400, 60),
@@ -224,6 +245,8 @@ describe("artículo desde una foto", () => {
     const [across, thick, deep] = suggestSize("rug", box);
     expect(across / deep).toBeCloseTo(1.5);
     expect(thick).toBe(0.012);
+    const [wide, , long] = suggestSize("round-table", box);
+    expect(long).toBe(wide);
     for (const { id, min, max } of customObjects)
       for (const xmax of [1, 200, 90_000])
         suggestSize(id, { ...box, xmax }).forEach((side, axis) => {

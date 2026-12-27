@@ -17,6 +17,14 @@ describe("catálogo de objetos", () => {
     }
   });
 
+  it("relaciona cada forma con una pieza básica de su misma clase", () => {
+    for (const { like, category, mount } of customObjects) {
+      if (!like) continue;
+      const basic = customObjects.find(({ id }) => id === like)!;
+      expect([basic.category, basic.mount, basic.like]).toEqual([category, mount, undefined]);
+    }
+  });
+
   it("tiene una miniatura por pieza", () => {
     expect(readdirSync("public/thumbs").sort()).toEqual(catalog.map(({ id }) => `${id}.webp`).sort());
   });

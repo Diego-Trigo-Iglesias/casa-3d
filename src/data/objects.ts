@@ -52,6 +52,10 @@ export interface HomeObject extends CatalogBase {
 
 /** Piece that the program builds itself, to any size and colour. */
 export interface CustomObject extends CatalogBase {
+  /** Basic piece that this one is another shape of: it is placed and coloured in the same way. */
+  like?: string;
+  /** Usually as deep as it is wide. */
+  isRound?: boolean;
   min: Vec3;
   max: Vec3;
   colors: string[];
@@ -325,6 +329,42 @@ export const customObjects: CustomObject[] = [
     colorNames: ["Tapizado", "Patas"],
   },
   {
+    id: "chester",
+    like: "sofa",
+    name: "Sofá Chester",
+    category: "asientos",
+    mount: "floor",
+    size: [2.1, 0.78, 0.95],
+    min: [1.4, 0.68, 0.8],
+    max: [2.8, 0.95, 1.1],
+    colors: ["#7a4428", "#4a3a2e"],
+    colorNames: ["Tapizado", "Patas"],
+  },
+  {
+    id: "chaise-right",
+    like: "sofa",
+    name: "Chaise longue derecha",
+    category: "asientos",
+    mount: "floor",
+    size: [2.6, 0.84, 1.6],
+    min: [1.9, 0.65, 1.3],
+    max: [3.8, 1.1, 2.1],
+    colors: ["#a9a59c", "#4a3a2e"],
+    colorNames: ["Tapizado", "Patas"],
+  },
+  {
+    id: "chaise-left",
+    like: "sofa",
+    name: "Chaise longue izquierda",
+    category: "asientos",
+    mount: "floor",
+    size: [2.6, 0.84, 1.6],
+    min: [1.9, 0.65, 1.3],
+    max: [3.8, 1.1, 2.1],
+    colors: ["#a9a59c", "#4a3a2e"],
+    colorNames: ["Tapizado", "Patas"],
+  },
+  {
     id: "armchair",
     name: "Butaca",
     category: "asientos",
@@ -336,6 +376,18 @@ export const customObjects: CustomObject[] = [
     colorNames: ["Tapizado", "Patas"],
   },
   {
+    id: "swivel-armchair",
+    like: "armchair",
+    name: "Butaca giratoria",
+    category: "asientos",
+    mount: "floor",
+    size: [0.78, 0.8, 0.76],
+    min: [0.6, 0.68, 0.6],
+    max: [1.1, 1.2, 1.05],
+    colors: ["#b5653f", "#b9b9b6"],
+    colorNames: ["Tapizado", "Pie"],
+  },
+  {
     id: "chair",
     name: "Silla",
     category: "asientos",
@@ -345,6 +397,31 @@ export const customObjects: CustomObject[] = [
     max: [0.65, 1.2, 0.65],
     colors: ["#b9ab97", "#8a6a4d"],
     colorNames: ["Asiento", "Madera"],
+  },
+  {
+    id: "office-chair",
+    like: "chair",
+    name: "Silla de oficina",
+    category: "asientos",
+    mount: "floor",
+    size: [0.64, 1, 0.64],
+    min: [0.54, 0.85, 0.54],
+    max: [0.75, 1.35, 0.75],
+    colors: ["#4b5560", "#26282a"],
+    colorNames: ["Tapizado", "Estructura"],
+  },
+  {
+    id: "bar-stool",
+    like: "chair",
+    name: "Taburete alto",
+    category: "asientos",
+    mount: "floor",
+    isRound: true,
+    size: [0.42, 0.68, 0.42],
+    min: [0.32, 0.5, 0.32],
+    max: [0.55, 0.85, 0.55],
+    colors: ["#6f7f74", "#8a6a4d"],
+    colorNames: ["Asiento", "Patas"],
   },
   {
     id: "pouf",
@@ -369,6 +446,18 @@ export const customObjects: CustomObject[] = [
     colorNames: ["Ropa de cama", "Madera"],
   },
   {
+    id: "padded-bed",
+    like: "bed",
+    name: "Cama tapizada",
+    category: "camas",
+    mount: "floor",
+    size: [1.6, 1.15, 2.1],
+    min: [0.8, 0.7, 1.85],
+    max: [2.2, 1.6, 2.35],
+    colors: ["#d8d3c8", "#7b8792"],
+    colorNames: ["Ropa de cama", "Tapizado"],
+  },
+  {
     id: "table",
     name: "Mesa",
     category: "mesas",
@@ -380,6 +469,19 @@ export const customObjects: CustomObject[] = [
     colorNames: ["Tablero", "Patas"],
   },
   {
+    id: "round-table",
+    like: "table",
+    name: "Mesa redonda",
+    category: "mesas",
+    mount: "floor",
+    isRound: true,
+    size: [1.1, 0.75, 1.1],
+    min: [0.6, 0.6, 0.6],
+    max: [1.6, 0.95, 1.6],
+    colors: ["#a98259", "#ebe8e2"],
+    colorNames: ["Tablero", "Pie"],
+  },
+  {
     id: "coffee-table",
     name: "Mesa de centro",
     category: "mesas",
@@ -387,6 +489,19 @@ export const customObjects: CustomObject[] = [
     size: [1.1, 0.42, 0.6],
     min: [0.45, 0.3, 0.4],
     max: [1.6, 0.55, 1.1],
+    colors: ["#a98259", "#8a6a4d"],
+    colorNames: ["Tablero", "Patas"],
+  },
+  {
+    id: "round-coffee-table",
+    like: "coffee-table",
+    name: "Mesa de centro redonda",
+    category: "mesas",
+    mount: "floor",
+    isRound: true,
+    size: [0.8, 0.42, 0.8],
+    min: [0.4, 0.3, 0.4],
+    max: [1.3, 0.6, 1.3],
     colors: ["#a98259", "#8a6a4d"],
     colorNames: ["Tablero", "Patas"],
   },
@@ -565,6 +680,8 @@ export const catalog: (HomeObject | CustomObject)[] = [...customObjects, ...obje
 
 export const findObject = (id: string) => objects.find((object) => object.id === id);
 export const findPiece = (id: string) => catalog.find((piece) => piece.id === id);
+/** Basic piece that stands for this one in the rules about furniture. */
+export const kindOf = (id: string) => customObjects.find((piece) => piece.id === id)?.like ?? id;
 /** Tells apart the scanned models from the pieces built to measure with the same name. */
 export const nameOf = (piece: HomeObject | CustomObject) =>
   "asset" in piece ? `${piece.name} (modelo)` : piece.name;
