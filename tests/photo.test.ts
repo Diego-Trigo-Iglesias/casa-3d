@@ -2,6 +2,7 @@ import { customObjects } from "../src/data/objects";
 import { paintAll } from "../src/design/design";
 import { describe, expect, it } from "vitest";
 import { footprint, roomBounds } from "../src/design/placement";
+import { findWall } from "../src/photo/corners";
 import { hitPlane, solveView } from "../src/photo/geometry";
 import type { Point, Quad } from "../src/photo/geometry";
 import { colorOf, findSubject } from "../src/photo/image";
@@ -130,6 +131,23 @@ describe("de la foto a la sala", () => {
     expect(items.find(({ id }) => id === "table-lamp")!.position[1]).toBeGreaterThan(0.4);
   });
 
+  it("reconoce una cocina: encimera con fregadero, armarios altos y nevera, sin repetir las puertas", () => {
+    const seen = [
+      boxAt("Cabinet", 0.4, 0.6, 0.6, 1.9),
+      boxAt("Oven", 1.1, 0.6, 0.6, 0.9),
+      boxAt("Cabinet", 2.4, 0.6, 1.8, 0.85),
+      boxAt("Cabinet", 2, 0.6, 0.6, 0.8),
+      boxAt("Cabinet", 2.6, 0.6, 0.6, 0.8),
+      boxAt("Cabinet", 2.4, 0.3, 1.8, 0.7, 1.5),
+      boxAt("Sink", 2.4, 0.4, 0.5, 0.05, 0.88),
+    ];
+    const { items } = buildDesign(view, suggestPieces(seen, wall), look);
+    expect(items.map(({ id }) => id).sort()).toEqual(["cooker", "fridge", "kitchen-sink", "kitchen-wall"]);
+    const backs = items.map((item) => item.position[2] - footprint(item).z);
+    expect(Math.max(...backs) - Math.min(...backs)).toBeLessThan(0.05);
+    expect(suggestPieces([seen[2]!], wall)[0]!.id).toBe("sideboard");
+  });
+
   it("saca la mesa de centro de dentro del sofá", () => {
     const seen = [boxAt("Coffee table", 2, 0.9, 1, 0.1, 0.4), boxAt("Couch", 2, 1, 2, 0.8)];
     const { items } = buildDesign(view, suggestPieces(seen, wall), look);
@@ -224,6 +242,12 @@ describe("artículo desde una foto", () => {
   it.each([
     ["Couch", 400, 150, "sofa"],
     ["Couch", 200, 200, "armchair"],
+    ["Bench", 160, 90, "sofa"],
+    ["Bench", 200, 70, "bench"],
+    ["Stool", 60, 100, "bar-stool"],
+    ["Stool", 100, 80, "pouf"],
+    ["Refrigerator", 60, 180, "fridge"],
+    ["Toilet", 60, 90, "toilet"],
     ["Cabinet", 100, 220, "bookcase"],
     ["Cabinet", 300, 100, "sideboard"],
     ["Lamp", 40, 200, "floor-lamp"],
@@ -253,5 +277,68 @@ describe("artículo desde una foto", () => {
           expect(side).toBeGreaterThanOrEqual(min[axis]!);
           expect(side).toBeLessThanOrEqual(max[axis]!);
         });
+  });
+});
+
+describe("pared del fondo", () => {
+  const [width, height] = [320, 240];
+  const wall: Quad = [
+    [60, 50],
+    [250, 40],
+    [250, 190],
+    [60, 180],
+  ];
+  const far: Point = [160, 115];
+  /** An empty room seen from the front: each plane of a colour, as seen from the point it runs towards. */
+  const paint = (colors: number[][]) => {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const isPast = wall.map(([ax, ay], i) => {
+          const [bx, by] = wall[(i + 1) % 4]!;
+          return (bx - ax) * (y - ay) - (by - ay) * (x - ax) < 0;
+        });
+        const isAfter = wall.map(
+          ([ax, ay]) => (ax - far[0]) * (y - far[1]) - (ay - far[1]) * (x - far[0]) >= 0,
+        );
+        const side = isPast.some(Boolean)
+          ? [0, 1, 2, 3].find((i) => isAfter[i] && !isAfter[(i + 1) % 4])!
+          : 4;
+        data.set([...colors[side]!, 255], (y * width + x) * 4);
+      }
+    return { data, width, height } as unknown as ImageData;
+  };
+
+  it.each([
+    [
+      "de varios colores",
+      [
+        [235, 235, 230],
+        [190, 90, 70],
+        [150, 110, 70],
+        [215, 165, 70],
+        [60, 110, 115],
+      ],
+    ],
+    [
+      "blanca",
+      [
+        [240, 240, 238],
+        [205, 205, 200],
+        [160, 120, 85],
+        [225, 225, 222],
+        [185, 183, 178],
+      ],
+    ],
+  ])("encuentra la de una habitación vacía %s", (_, colors) => {
+    const found = findWall(paint(colors))!;
+    found.forEach(([x, y], i) => {
+      expect(Math.abs(x - wall[i]![0]) / width).toBeLessThan(0.03);
+      expect(Math.abs(y - wall[i]![1]) / height).toBeLessThan(0.03);
+    });
+  });
+
+  it("no se inventa una pared en una foto lisa", () => {
+    expect(findWall(paint(Array(5).fill([180, 180, 180])))).toBeNull();
   });
 });

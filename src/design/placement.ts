@@ -14,6 +14,11 @@ export const roomBounds = ({ width, depth }: Pick<RoomSpec, "width" | "depth">) 
 });
 
 const mountOf = (item: Item) => findPiece(item.id)!.mount;
+/** Furniture and shelves, on which small things stand. */
+export const canHold = (id: string) => {
+  const piece = findPiece(id)!;
+  return piece.mount === "floor" || Boolean(piece.holds);
+};
 const clamp = (value: number, min: number, max: number) =>
   // A piece larger than the room stays centred.
   min > max ? (min + max) / 2 : Math.min(max, Math.max(min, value));
@@ -81,18 +86,30 @@ const isObstacle = (item: Item) => mountOf(item) === "floor" && sizeOf(item)[1] 
 /** Place for a new piece: the free spot closest to where it was going, or that same place if all is taken. */
 export const settleInGap = (item: Item, { room, items }: Design): Item => {
   const wanted = settle(item, room);
-  if (!isObstacle(item)) return wanted;
-  const half = footprint(item);
-  const isFree = ({ position: [x, , z] }: Item) =>
-    items.filter(isObstacle).every((other) => {
-      const taken = footprint(other);
-      const [otherX, , otherZ] = other.position;
-      return Math.abs(x - otherX) >= half.x + taken.x || Math.abs(z - otherZ) >= half.z + taken.z;
+  const isHung = mountOf(item) === "wall";
+  if (!isHung && !isObstacle(item)) return wanted;
+  const rivals = items.filter((other) => (isHung ? mountOf(other) === "wall" : isObstacle(other)));
+  // On the walls the height also counts: there can be things above and below.
+  const isFree = (spot: Item) =>
+    rivals.every((other) => {
+      const [half, taken] = [footprint(spot), footprint(other)];
+      const [x, y, z] = spot.position;
+      const [otherX, otherY, otherZ] = other.position;
+      const isApart = y >= otherY + sizeOf(other)[1] || otherY >= y + sizeOf(spot)[1];
+      return (
+        Math.abs(x - otherX) >= half.x + taken.x ||
+        Math.abs(z - otherZ) >= half.z + taken.z ||
+        (isHung && isApart)
+      );
     });
   const { left, right, back, front } = roomBounds(room);
   const spots = [wanted];
   for (let x = left; x <= right; x += 0.25)
-    for (let z = back; z <= front; z += 0.25) spots.push(settle({ ...item, position: [x, 0, z] }, room));
+    for (let z = back; z <= front; z += 0.25) {
+      const isInside = x > left && x < right && z > back && z < front;
+      if (isHung && isInside) continue;
+      spots.push(settle({ ...item, position: [x, item.position[1], z] }, room));
+    }
   const distance = ({ position: [x, , z] }: Item) =>
     Math.hypot(x - wanted.position[0], z - wanted.position[2]);
   return spots.sort((a, b) => distance(a) - distance(b)).find(isFree) ?? wanted;
@@ -108,7 +125,7 @@ const toLocal = (item: Item, [x, , z]: Vec3) => {
 
 /** Small things that stand on a piece of furniture. */
 export const ridersOf = (items: Item[], support: Item) => {
-  if (mountOf(support) !== "floor") return [];
+  if (!canHold(support.id)) return [];
   const [width, height, depth] = sizeOf(support);
   return items.filter((item) => {
     if (item.uid === support.uid || mountOf(item) !== "surface") return false;
@@ -173,17 +190,13 @@ export const updateRoom = (design: Design, room: RoomSpec): Design => {
     const walls: Record<number, Vec3> = { 90: [left, y, z], 270: [right, y, z], 180: [x, y, front] };
     return mountOf(item) === "wall" ? { ...item, position: walls[item.yaw] ?? item.position } : item;
   };
-  const resized: Design = { ...design, room, items: design.items.map(onWall) };
+  const resized: Design = { ...design, room };
   // Furniture first: it takes along the things that stand on it.
   const order = [...design.items].sort(
     (a, b) => Number(mountOf(a) === "surface") - Number(mountOf(b) === "surface"),
   );
   return order.reduce(
-    (result, { uid }) =>
-      updateItem(
-        result,
-        result.items.find((item) => item.uid === uid)!,
-      ),
+    (result, { uid }) => updateItem(result, onWall(result.items.find((item) => item.uid === uid)!)),
     resized,
   );
 };

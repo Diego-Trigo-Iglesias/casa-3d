@@ -1,4 +1,4 @@
-import { findPiece } from "../data/objects";
+import { findPiece, kindOf } from "../data/objects";
 import type { Vec3 } from "../data/objects";
 
 export const FLOORS = { wood: "Tarima", tiles: "Baldosa", carpet: "Moqueta", parquet: "Parqué" } as const;
@@ -82,6 +82,18 @@ export const createItem = (id: string, position: Vec3, extra: Partial<Item> = {}
   const piece = findPiece(id)!;
   const custom = "colors" in piece ? { size: piece.size, colors: piece.colors } : {};
   return { uid: crypto.randomUUID(), id, position, yaw: 0, scale: 1, ...custom, ...extra };
+};
+
+/** Another piece in the same place. A different shape of the same furniture keeps its size and its colours. */
+export const swapPiece = (item: Item, id: string): Item => {
+  const { uid, position, yaw } = item;
+  const next = createItem(id, position, { uid, yaw });
+  const piece = findPiece(id)!;
+  if (!("colors" in piece)) return { ...next, scale: item.scale };
+  if (!item.size || !item.colors || kindOf(id) !== kindOf(item.id)) return next;
+  const fitted = item.size.map((side, axis) => Math.min(piece.max[axis]!, Math.max(piece.min[axis]!, side)));
+  const size = (piece.isRound ? fitted.with(2, fitted[0]!) : fitted) as Vec3;
+  return { ...next, size, colors: piece.colors.map((usual, i) => item.colors![i] ?? usual) };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

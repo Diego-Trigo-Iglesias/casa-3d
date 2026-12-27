@@ -6,15 +6,15 @@ import {
   PATTERNS,
   paintAll,
   ROOM_LIMITS,
-  SCALE_LIMITS,
   sizeOf,
+  swapPiece,
   WALLS,
 } from "../design/design";
 import type { Article, Design, Floor, Item, Pattern } from "../design/design";
-import { BACK, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
+import { BACK, canHold, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
 import { openImage, toPhoto } from "../photo/image";
 import type { Stage } from "../scene/Stage";
-import { field, fillSelect, get, pieceButton } from "./dom";
+import { field, fillSelect, get, pieceButton, plainText, thumb } from "./dom";
 import { createItemAssistant } from "./item";
 import { createLibrary } from "./library";
 import { AXES, clamp, readSize, showSize } from "./measures";
@@ -73,8 +73,17 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     const { depth } = design().room;
     const { mount } = findPiece(id)!;
     const base = current();
-    const isOnFurniture = mount === "surface" && base && findPiece(base.id)!.mount === "floor";
-    const [x, z] = isOnFurniture ? [base.position[0], base.position[2]] : [0, BACK + depth / 2];
+    const isOnFurniture = mount === "surface" && base && canHold(base.id);
+    const isBeside = mount === "surface" && base && findPiece(base.id)!.mount === "surface";
+    // Several small things in a row stand next to each other, not one on top of another.
+    const shift = isBeside ? (sizeOf(base)[0] + findPiece(id)!.size[0]) / 2 + 0.03 : 0;
+    const [x, z] =
+      isOnFurniture || isBeside
+        ? [
+            base.position[0] + shift * Math.cos((base.yaw * Math.PI) / 180),
+            base.position[2] - shift * Math.sin((base.yaw * Math.PI) / 180),
+          ]
+        : [0, BACK + depth / 2];
     const heights = { floor: 0, ceiling: 0, wall: 1.2, surface: stage.heightAt(x, z, "") };
     const item = createItem(id, [x, heights[mount], mount === "wall" ? BACK : z], extra);
     commit({ ...design(), items: [...design().items, settleInGap(item, design())] });
@@ -211,15 +220,36 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   });
 
   const listPieces = (title: string, pieces: typeof catalog) => {
+    const group = document.createElement("section");
+    group.className = "catalog-group";
     const heading = document.createElement("h3");
     heading.textContent = title;
     const list = document.createElement("div");
     list.className = "catalog-list";
     for (const { id, name } of pieces) {
-      list.append(pieceButton(`${import.meta.env.BASE_URL}thumbs/${id}.webp`, name, () => add(id)));
+      const button = pieceButton(thumb(id), name, () => add(id));
+      button.dataset.words = plainText(`${name} ${title}`);
+      list.append(button);
     }
-    get("catalog").append(heading, list);
+    group.append(heading, list);
+    get("catalog").append(group);
   };
+  /** Leaves only the pieces with all the words, by name or category. */
+  const filterPieces = (text: string) => {
+    const words = plainText(text).split(/\s+/);
+    let count = 0;
+    document.querySelectorAll<HTMLElement>(".catalog-group").forEach((group) => {
+      const buttons = [...group.querySelectorAll<HTMLElement>("button")];
+      for (const button of buttons)
+        button.hidden = !words.every((word) => button.dataset.words!.includes(word));
+      const shown = buttons.filter((button) => !button.hidden).length;
+      group.hidden = !shown;
+      count += shown;
+    });
+    get("search-empty").textContent = count ? "" : "No hay piezas con ese nombre.";
+  };
+  const searchInput = get<HTMLInputElement>("search");
+  searchInput.addEventListener("input", () => filterPieces(searchInput.value));
   for (const [category, title] of Object.entries(CATEGORIES) as [Category, string][])
     listPieces(
       title,
@@ -251,19 +281,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     if (!item) return;
     if (name === "yaw" || name === "scale") return keepDraft();
     if (name === "id") {
-      const { size, colors } = createItem(value, item.position);
-      const { uid, position, yaw } = item;
-      const scale = clamp(item.scale, SCALE_LIMITS);
-      return commit(
-        updateItem(design(), {
-          uid,
-          position,
-          yaw,
-          id: value,
-          scale: size ? 1 : scale,
-          ...(size && { size, colors }),
-        }),
-      );
+      return commit(updateItem(design(), swapPiece(item, value)));
     }
     if (name === "pattern") return change({ pattern: value as Pattern });
     if (name === "round") return change({ round: input.checked });

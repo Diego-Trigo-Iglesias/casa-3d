@@ -23,13 +23,22 @@ const LABELS: Record<number, string> = {
   38: "Television",
   48: "Stool",
   51: "Couch",
+  53: "Basket",
   61: "Carpet",
   76: "Bed",
   80: "Mirror",
+  82: "Sink",
+  95: "Clock",
   99: "Table",
   122: "Nightstand",
+  134: "Refrigerator",
+  135: "Oven",
+  150: "Oven",
+  154: "Toilet",
   168: "Coffee table",
   169: "Side table",
+  192: "Bathtub",
+  221: "Washing machine",
 };
 
 export interface DetectorRequest {

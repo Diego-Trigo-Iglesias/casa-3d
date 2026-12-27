@@ -10,6 +10,7 @@ const COLOR_AREAS: Record<string, { top: number; bottom: number }> = {
   chair: { top: 0.1, bottom: 0.5 },
   table: { top: 0.02, bottom: 0.2 },
   "coffee-table": { top: 0.05, bottom: 0.3 },
+  cooker: { top: 0.05, bottom: 0.2 },
   "floor-lamp": { top: 0.02, bottom: 0.18 },
   "table-lamp": { top: 0.05, bottom: 0.4 },
   plant: { top: 0.1, bottom: 0.5 },

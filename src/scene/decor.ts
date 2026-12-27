@@ -19,8 +19,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BufferGeometry, Material, Texture } from "three";
 import type { Vec3 } from "../data/objects";
 import type { Item, Pattern } from "../design/design";
-import { builders } from "./furniture";
-import type { Workshop } from "./furniture";
+import { builders } from "./pieces";
+import type { Workshop } from "./pieces/workshop";
 import { mapInMetres, paint, plain, threadBump, wood } from "./materials";
 
 /** Draws in metres, from the top left corner of the rug. */
@@ -170,7 +170,11 @@ const build = (item: Item, builder: (workshop: Workshop) => void) => {
 export const createDecor = async (item: Item): Promise<Group> => {
   const special: Record<string, (item: Item) => Promise<Mesh[]>> = { rug: createRug, picture: createPicture };
   const meshes = await (special[item.id]?.(item) ?? build(item, builders[item.id]!));
-  for (const mesh of meshes) mesh.castShadow = mesh.receiveShadow = true;
+  for (const mesh of meshes) {
+    mesh.receiveShadow = true;
+    // Glass lets the light through.
+    mesh.castShadow = !(mesh.material as Material).transparent;
+  }
   return new Group().add(...meshes);
 };
 
