@@ -304,7 +304,7 @@ surfaceInputs.forEach((input) =>
 );
 addEventListener("hashchange", update);
 addEventListener("popstate", update);
-addEventListener("keydown", (event) => {
+document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]")) return;
   if (event.key === "Escape") {
     if (current) select(null);

@@ -1,6 +1,6 @@
 import { customObjects } from "../src/data/objects";
 import { paintAll } from "../src/design/design";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { footprint, roomBounds } from "../src/design/placement";
 import { findCorner, findWall } from "../src/photo/corners";
 import { hitPlane, levelQuad, solveView } from "../src/photo/geometry";

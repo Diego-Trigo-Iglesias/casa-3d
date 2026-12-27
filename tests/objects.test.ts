@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { catalog, customObjects, findObject, objects } from "../src/data/objects";
 import { builders } from "../src/scene/pieces";
 

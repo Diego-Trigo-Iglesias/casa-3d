@@ -58,7 +58,8 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 **Velocidad.**
 
 - La primera visita descarga unos 230 KB. El detector (hasta 36 MB) solo se carga con la primera foto, y los modelos del salón de ejemplo (11 MB) solo al abrirlo.
-- La resolución baja sola durante el movimiento si el equipo no mantiene la fluidez. Las imágenes quietas la conservan entera.
+- La aplicación mide el refresco de la pantalla y espera a la tarjeta gráfica antes de darle más trabajo, para que la página responda siempre (`src/scene/Pace.ts`).
+- La resolución baja sola durante el movimiento si el equipo no mantiene la fluidez. La imagen quieta solo la reduce si tardaría más de unos 4 segundos, y la que se descarga la conserva entera.
 - Las sombras solo se redibujan cuando algo cambia, y cada material de una pieza se dibuja en una única llamada.
 
 **Accesibilidad.** Las piezas se eligen en una lista y se mueven con las flechas. Las esquinas de la foto también se mueven con el teclado y se respeta la preferencia de movimiento reducido. Sin WebGL se muestra una imagen y un aviso.
@@ -79,18 +80,19 @@ No hay servidor, cuentas ni analítica. El detector se sirve con la propia web, 
 
 ## Desarrollo
 
-Requiere Node.js 22.12 o superior.
+Requiere [Bun](https://bun.com) 1.5 y Node.js 22.12 o superior, que usa Vite para compilar.
 
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 | Comando          | Qué hace                                 |
 | ---------------- | ---------------------------------------- |
-| `npm run build`  | Comprueba los tipos y compila en `dist/` |
-| `npm test`       | Ejecuta los tests                        |
-| `npm run format` | Da formato al código                     |
+| `bun run build`  | Comprueba los tipos y compila en `dist/` |
+| `bun run verify` | Comprueba formato, reglas, tipos y tests |
+| `bun test`       | Ejecuta los tests                        |
+| `bun fmt`        | Da formato al código                     |
 
 La demo se publica en GitHub Pages desde la rama `gh-pages`.
 

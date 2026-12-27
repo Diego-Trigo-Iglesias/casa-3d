@@ -1,5 +1,5 @@
 import { Box3, MeshStandardMaterial, Vector3 } from "three";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 import { customObjects } from "../src/data/objects";
 import { createItem } from "../src/design/design";
 import { createDecor } from "../src/scene/decor";

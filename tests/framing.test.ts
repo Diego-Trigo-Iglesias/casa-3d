@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { fitDistance, halton, viewDirection } from "../src/scene/framing";
 import { formatCount, formatSize } from "../src/ui/format";
 
