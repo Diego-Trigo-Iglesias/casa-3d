@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { salon, studio } from "../src/data/salon";
-import { createItem, emptyDesign, History, parseArticles, parseDesign, sizeOf } from "../src/design/design";
+import {
+  createItem,
+  emptyDesign,
+  History,
+  parseArticles,
+  parseDesign,
+  sizeOf,
+  swapPiece,
+} from "../src/design/design";
 import type { Design, Item } from "../src/design/design";
+import { catalog, customObjects } from "../src/data/objects";
 import type { Vec3 } from "../src/data/objects";
 import {
   footprint,
@@ -15,6 +24,38 @@ import {
 
 const find = (design: Design, id: string) => design.items.find((item) => item.id === id)!;
 const withItems = (...items: Item[]): Design => ({ ...emptyDesign(), items });
+
+describe("cambiar de forma", () => {
+  const sofa = createItem("sofa", [1, 0, 0], {
+    size: [2.2, 0.8, 0.9],
+    colors: ["#224466", "#111111"],
+    yaw: 90,
+  });
+
+  it("conserva sitio, colores y medidas entre formas del mismo mueble, dentro de sus límites", () => {
+    const chaise = swapPiece(sofa, "chaise-left");
+    expect(chaise).toMatchObject({ uid: sofa.uid, position: [1, 0, 0], yaw: 90, colors: sofa.colors });
+    expect(chaise.size).toEqual([2.2, 0.8, 1.3]);
+    const table = createItem("table", [0, 0, 0], { size: [1.2, 0.75, 0.8] });
+    expect(swapPiece(table, "round-table").size).toEqual([1.2, 0.75, 1.2]);
+  });
+
+  it("empieza de nuevo con un mueble distinto o un modelo escaneado", () => {
+    const bookcase = createItem("bookcase", [0, 0, 0]);
+    expect(swapPiece(sofa, "bookcase")).toMatchObject({ size: bookcase.size, colors: bookcase.colors });
+    const model = swapPiece({ ...createItem("side-table-01", [0, 0, 0]), scale: 1.2 }, "sofa-02");
+    expect(model).toMatchObject({ scale: 1.2 });
+    expect(model.size).toBeUndefined();
+  });
+
+  it("da siempre un proyecto válido", () => {
+    for (const from of customObjects)
+      for (const to of catalog.filter(({ category }) => category === from.category)) {
+        const item = swapPiece(createItem(from.id, [0, 0, 0], { size: from.max }), to.id);
+        expect(parseDesign(JSON.stringify(withItems(item)))).not.toBeNull();
+      }
+  });
+});
 
 describe("proyecto", () => {
   it.each([salon, studio])("se guarda y se recupera igual", (design) => {
@@ -138,6 +179,34 @@ describe("colocación", () => {
       items: beds.map((bed, i) => ({ ...bed, position: [(i % 4) - 1.5, 0, (i >> 2) * 1.5 - 1.2] as Vec3 })),
     };
     expect(settleInGap(createItem("bed", [0, 0, 0]), full).position).toEqual([0, 0, 0]);
+  });
+
+  it("reparte por las paredes lo que cuelga, sin taparse", () => {
+    let design = emptyDesign();
+    for (const id of ["picture", "mirror", "clock", "wall-shelf", "picture", "kitchen-wall"]) {
+      const item = settleInGap(createItem(id, [0, 1.2, roomBounds(design.room).back]), design);
+      design = { ...design, items: [...design.items, item] };
+    }
+    const places = design.items.map(({ position }) => position.map((n) => n.toFixed(2)).join());
+    expect(new Set(places).size).toBe(places.length);
+    for (const a of design.items)
+      for (const b of design.items.filter((other) => other !== a && other.yaw === a.yaw)) {
+        const along = a.yaw % 180 ? 2 : 0;
+        const apart = Math.abs(a.position[along]! - b.position[along]!) - (sizeOf(a)[0] + sizeOf(b)[0]) / 2;
+        expect(apart).toBeGreaterThanOrEqual(-1e-9);
+      }
+  });
+
+  it("una balda sostiene cosas y se las lleva al moverla o al cambiar la sala", () => {
+    const shelf = settle(createItem("wall-shelf", [1.99, 1.4, 0]), room);
+    const top = shelf.position[1] + sizeOf(shelf)[1];
+    const vase = createItem("vase", [shelf.position[0], top, 0.2]);
+    const design = withItems(shelf, vase);
+    const raised = updateItem(design, { ...shelf, position: [1.99, 1.8, 0] });
+    expect(find(raised, "vase").position[1]).toBeCloseTo(top + 0.4);
+    const wider = updateRoom(design, { ...room, width: 6 });
+    expect(find(wider, "vase").position[0]).toBeCloseTo(find(wider, "wall-shelf").position[0]);
+    expect(find(wider, "wall-shelf").position[0]).toBeGreaterThan(2.8);
   });
 
   it("al mover y girar una mesa se lleva lo que tiene encima", () => {

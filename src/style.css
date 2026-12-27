@@ -366,6 +366,20 @@ a {
   border-color: var(--accent);
 }
 
+.catalog-list button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.catalog-group {
+  display: grid;
+  gap: 14px;
+}
+
+#search-empty:empty {
+  display: none;
+}
+
 .catalog-list img {
   max-width: 100%;
   object-fit: contain;
@@ -592,6 +606,11 @@ dialog.wide {
 .walls legend {
   padding: 0 0 8px;
   font-weight: 600;
+}
+
+.found > .button {
+  width: 100%;
+  margin-bottom: 8px;
 }
 
 .found ul {

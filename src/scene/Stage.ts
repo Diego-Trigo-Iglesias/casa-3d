@@ -23,7 +23,7 @@ import { findObject, findPiece } from "../data/objects";
 import type { Vec3 } from "../data/objects";
 import { sizeOf } from "../design/design";
 import type { Design, Item, RoomSpec } from "../design/design";
-import { BACK, roomBounds } from "../design/placement";
+import { BACK, canHold, roomBounds } from "../design/placement";
 import { fitDistance, halton, viewDirection } from "./framing";
 import { createLighting, SAMPLE_CYCLE } from "./lighting";
 import type { Lamp, Lighting, TimeOfDay } from "./lighting";
@@ -250,9 +250,9 @@ export class Stage {
       const { light } = piece;
       if (!light) return [];
       const turn = MathUtils.degToRad(item.yaw);
-      // Lamps made to measure can be taller or shorter than usual.
-      const stretch = sizeOf(item)[1] / piece.size[1];
-      const offset = new Vector3(...light.offset).multiplyScalar(stretch).applyAxisAngle(up, turn);
+      // Lamps made to measure can be larger or smaller than usual.
+      const stretch = new Vector3(...sizeOf(item)).divide(new Vector3(...piece.size));
+      const offset = new Vector3(...light.offset).multiply(stretch).applyAxisAngle(up, turn);
       const aim = new Vector3(...(light.aim ?? [0, -1, 0])).applyAxisAngle(up, turn);
       return [{ light, position: offset.add(new Vector3(...item.position)), aim }];
     });
@@ -288,10 +288,9 @@ export class Stage {
   }
 
   private supportHit(raycaster: Raycaster, uid: string) {
-    const supports = [...this.models.values()].filter(({ item }) => {
-      const { mount } = findPiece(item.id)!;
-      return item.uid !== uid && (mount === "floor" || mount === "surface");
-    });
+    const supports = [...this.models.values()].filter(
+      ({ item }) => item.uid !== uid && (canHold(item.id) || findPiece(item.id)!.mount === "surface"),
+    );
     const normal = new Vector3();
     return raycaster.intersectObjects(supports.map(({ root }) => root)).find(({ face, object }) => {
       if (!face) return false;

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { catalog, customObjects, findObject, objects } from "../src/data/objects";
-import { builders } from "../src/scene/furniture";
+import { builders } from "../src/scene/pieces";
 
 describe("catálogo de objetos", () => {
   it("no repite identificadores", () => {

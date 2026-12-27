@@ -1,0 +1,200 @@
+import type { Point, Quad } from "./geometry";
+import type { Detection } from "./suggest";
+
+type Box = Detection["box"];
+
+/** Width at which the edges are looked for: enough for a wall, and few enough pixels to be immediate. */
+const WIDTH = 160;
+/** Difference of colour, per channel on average, from which an edge counts as complete. */
+const FULL_EDGE = 22;
+/** Samples along each side. */
+const SAMPLES = 36;
+/** Seams are often hidden by curtains and furniture, so they count less than the sides. */
+const SEAM_WEIGHT = 0.6;
+/** Share of the outline that must follow an edge to trust the result. */
+const ENOUGH = 0.4;
+
+/** Whether something takes up so much of the photo that it may be the wall itself. */
+export const isWallSized = (box: Box, { width, height }: { width: number; height: number }) =>
+  (box.xmax - box.xmin) * (box.ymax - box.ymin) > width * height * 0.3;
+
+/** Reduces the photo by averaging, which also removes noise and textures. */
+const reduce = ({ data, width, height }: ImageData) => {
+  const scale = Math.min(1, WIDTH / width);
+  const [columns, rows] = [Math.round(width * scale), Math.round(height * scale)];
+  const pixels = new Float32Array(columns * rows * 3);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < columns; x++) {
+      const [x0, x1] = [Math.floor(x / scale), Math.min(width, Math.ceil((x + 1) / scale))];
+      const [y0, y1] = [Math.floor(y / scale), Math.min(height, Math.ceil((y + 1) / scale))];
+      let count = 0;
+      const at = (y * columns + x) * 3;
+      for (let row = y0; row < y1; row++) {
+        for (let column = x0; column < x1; column++) {
+          count++;
+          for (let i = 0; i < 3; i++) pixels[at + i]! += data[(row * width + column) * 4 + i]!;
+        }
+      }
+      for (let i = 0; i < 3; i++) pixels[at + i]! /= count;
+    }
+  }
+  return { pixels, columns, rows, scale };
+};
+
+/**
+ * Left and right x, the y of the four corners (top left, top right, bottom right, bottom left) and the
+ * point towards which the sides of the room run away.
+ */
+type Outline = [
+  left: number,
+  right: number,
+  ...ys: [number, number, number, number],
+  farX: number,
+  farY: number,
+];
+
+/**
+ * Looks for the back wall as the outline with the most change of colour along its four sides and
+ * along the seams that leave its corners. Null when no outline is clear enough. What is inside the
+ * boxes hides the wall and does not count. `foot`: height at which the wall probably ends.
+ */
+export const findWall = (image: ImageData, boxes: Box[] = [], foot?: number): Quad | null => {
+  const { pixels, columns, rows, scale } = reduce(image);
+  const hidden = new Uint8Array(columns * rows);
+  for (const { xmin, ymin, xmax, ymax } of boxes.filter((box) => !isWallSized(box, image))) {
+    for (let y = Math.max(0, Math.floor(ymin * scale)); y < Math.min(rows, ymax * scale); y++)
+      hidden.fill(
+        1,
+        y * columns + Math.max(0, Math.floor(xmin * scale)),
+        y * columns + Math.min(columns, Math.ceil(xmax * scale)),
+      );
+  }
+
+  /** Change of colour across each pixel, from 0 to 1, for edges in each direction. */
+  const edges = (dx: number, dy: number) => {
+    const strength = new Float32Array(columns * rows);
+    for (let y = dy * 2; y < rows - dy * 2; y++) {
+      for (let x = dx * 2; x < columns - dx * 2; x++) {
+        let change = 0;
+        for (let i = 0; i < 3; i++)
+          change += Math.abs(
+            pixels[((y - dy) * columns + x - dx) * 3 + i]! - pixels[((y + dy) * columns + x + dx) * 3 + i]!,
+          );
+        strength[y * columns + x] = Math.min(1, change / 3 / FULL_EDGE);
+      }
+    }
+    return strength;
+  };
+  const [upright, level] = [edges(1, 0), edges(0, 1)];
+  const slanted = upright.map((value, i) => Math.max(value, level[i]!));
+
+  /** Share of a side that follows an edge. */
+  const follow = (strength: Float32Array, [x0, y0]: Point, [x1, y1]: Point) => {
+    let [sum, seen] = [0, 0];
+    for (let i = 0; i < SAMPLES; i++) {
+      const share = (i + 0.5) / SAMPLES;
+      const x = Math.round(x0 + (x1 - x0) * share);
+      const y = Math.round(y0 + (y1 - y0) * share);
+      if (x < 0 || y < 0 || x >= columns || y >= rows) continue;
+      const at = y * columns + x;
+      if (hidden[at]) continue;
+      seen++;
+      sum += strength[at]!;
+    }
+    // A side that is almost all hidden says little.
+    return sum / Math.max(seen, SAMPLES * 0.35);
+  };
+  /** The seam that leaves a corner, up to the edge of the photo. */
+  const followSeam = ([x, y]: Point, [farX, farY]: Point) => {
+    const [dx, dy] = [x - farX, y - farY];
+    const reach = Math.min(
+      (dx > 0 ? columns - 3 - x : x - 2) / Math.max(1e-6, Math.abs(dx)),
+      (dy > 0 ? rows - 3 - y : y - 2) / Math.max(1e-6, Math.abs(dy)),
+    );
+    // Too short to tell.
+    if (reach * Math.hypot(dx, dy) < columns * 0.04) return 0;
+    return follow(slanted, [x, y], [x + dx * reach, y + dy * reach]);
+  };
+  const toQuad = ([left, right, topLeft, topRight, bottomRight, bottomLeft]: Outline): Quad => [
+    [left, topLeft],
+    [right, topRight],
+    [right, bottomRight],
+    [left, bottomLeft],
+  ];
+  const score = (outline: Outline) => {
+    const [left, right, topLeft, topRight, bottomRight, bottomLeft, farX, farY] = outline;
+    const isUsual =
+      left >= 0 &&
+      right < columns &&
+      right - left > columns * 0.3 &&
+      Math.min(bottomLeft - topLeft, bottomRight - topRight) > rows * 0.3 &&
+      Math.min(topLeft, topRight) >= 0 &&
+      Math.max(bottomLeft, bottomRight) < rows &&
+      Math.abs(topLeft - topRight) < rows * 0.15 &&
+      Math.abs(bottomLeft - bottomRight) < rows * 0.15 &&
+      Math.abs(farX / columns - 0.5) < 0.3 &&
+      Math.abs(farY / rows - 0.5) < 0.2;
+    if (!isUsual) return -1;
+    const [a, b, c, d] = toQuad(outline);
+    const sides = follow(level, a, b) + follow(upright, b, c) + follow(level, c, d) + follow(upright, d, a);
+    const seams = [a, b, c, d].reduce((sum, corner) => sum + followSeam(corner, [farX, farY]), 0);
+    const end = foot === undefined ? null : foot * scale;
+    const miss = end === null ? 0 : Math.abs(bottomLeft - end) + Math.abs(bottomRight - end);
+    // Seen from one side, the top and the bottom lean by the same amount in opposite directions.
+    const twist = Math.abs(topRight - topLeft + bottomRight - bottomLeft);
+    return (sides + seams * SEAM_WEIGHT) / (4 + 4 * SEAM_WEIGHT) - (miss * 0.75 + twist) / rows;
+  };
+
+  let best: Outline | null = null;
+  let record = 0;
+  const improve = (start: Outline) => {
+    let outline = start;
+    let value = score(outline);
+    const tryOut = (moves: number[]) => {
+      const next = outline.map((side, i) => side + moves[i]!) as Outline;
+      const result = score(next);
+      if (result <= value) return false;
+      [outline, value] = [next, result];
+      return true;
+    };
+    for (let step = 8; step >= 1; step = step >> 1) {
+      let isBetter = true;
+      while (isBetter) {
+        isBetter = false;
+        for (const sign of [-step, step])
+          for (const moves of [
+            [1, 0, 0, 0, 0, 0, 0, 0],
+            [0, 1, 0, 0, 0, 0, 0, 0],
+            [0, 0, 1, 1, 0, 0, 0, 0],
+            [0, 0, 0, 0, 1, 1, 0, 0],
+            [0, 0, 1, 0, 0, 0, 0, 0],
+            [0, 0, 0, 1, 0, 0, 0, 0],
+            [0, 0, 0, 0, 1, 0, 0, 0],
+            [0, 0, 0, 0, 0, 1, 0, 0],
+            [0, 0, 0, 0, 0, 0, 1, 0],
+            [0, 0, 0, 0, 0, 0, 0, 1],
+          ])
+            isBetter = tryOut(moves.map((move) => move * sign)) || isBetter;
+      }
+    }
+    if (value > record) [best, record] = [outline, value];
+  };
+  for (const left of [0.04, 0.14, 0.26])
+    for (const right of [0.74, 0.86, 0.96])
+      for (const top of [0.06, 0.16, 0.28])
+        for (const bottom of [0.64, 0.76, 0.88])
+          improve(
+            [
+              left * columns,
+              right * columns,
+              top * rows,
+              top * rows,
+              bottom * rows,
+              bottom * rows,
+              columns / 2,
+              rows / 2,
+            ].map(Math.round) as Outline,
+          );
+  if (!best || record < ENOUGH) return null;
+  return toQuad(best).map(([x, y]) => [(x + 0.5) / scale, (y + 0.5) / scale] as Point) as unknown as Quad;
+};

@@ -1,13 +1,14 @@
-import { customObjects, findPiece } from "../data/objects";
+import { findPiece } from "../data/objects";
 import type { Design } from "../design/design";
 import { ROOM_LIMITS } from "../design/design";
+import { findWall, isWallSized } from "../photo/corners";
 import { dress } from "../photo/dress";
 import { solveView } from "../photo/geometry";
 import type { Point, Quad } from "../photo/geometry";
 import { balance, openImage, readLook } from "../photo/image";
-import { buildDesign, suggestPieces } from "../photo/suggest";
+import { bottom, buildDesign, contains, suggestPieces } from "../photo/suggest";
 import type { Detection, Suggestion } from "../photo/suggest";
-import { field, fillSelect, get } from "./dom";
+import { field, fillPieces, get } from "./dom";
 import { createSearch } from "./search";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -105,6 +106,7 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
       return rect;
     });
     get<SVGGElement>("photo-boxes").replaceChildren(...boxes);
+    get("photo-found").hidden = !found.length;
     get("photo-list").replaceChildren(
       ...found.map((entry, index) => {
         const row = document.createElement("li");
@@ -117,10 +119,7 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
           boxes[index]!.classList.toggle("is-off", !check.checked);
         });
         const select = document.createElement("select");
-        fillSelect(
-          select,
-          customObjects.map(({ id, name }) => [id, name]),
-        );
+        fillPieces(select);
         select.value = entry.suggestion.id;
         select.setAttribute("aria-label", `Mueble ${index + 1}`);
         select.addEventListener("change", () => {
@@ -139,10 +138,18 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
     );
   };
 
+  /** To start from the bare room, or to get everything back. */
+  const toggleAll = () => {
+    const isWanted = !found.some((entry) => entry.isWanted);
+    for (const entry of found) entry.isWanted = isWanted;
+    drawFound();
+  };
+
   const receive = (seen: Detection[] | null) => {
     if (!photo) return "";
     if (!seen) return "No se pudieron buscar los muebles. Puedes crear la habitación y añadirlos tú.";
-    detections = seen;
+    // Nothing is as tall as the photo: that is a side wall taken for a wardrobe.
+    detections = seen.filter(({ box }) => box.ymax - box.ymin < photo!.height * 0.9);
     if (!hasMovedCorners) corners = guessCorners(photo, detections);
     const [top, foot] = [(corners[0]![1] + corners[1]![1]) / 2, (corners[2]![1] + corners[3]![1]) / 2];
     found = suggestPieces(detections, { middle: (top + foot) / 2, foot }).map((suggestion) => ({
@@ -153,7 +160,7 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
     drawCorners();
     return found.length
       ? "Desmarca lo que sobre y cambia lo que no encaje."
-      : "No he reconocido muebles. Puedes crear la habitación y añadirlos tú.";
+      : "No he visto muebles. Crea la habitación y decórala desde cero.";
   };
 
   const stop = () => {
@@ -206,19 +213,42 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
     create();
   });
   form.addEventListener("input", drawCorners);
+  get("photo-all").addEventListener("click", toggleAll);
   get("photo-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", stop);
 
   return open;
 };
 
-/** First guess: the wall ends a little above the feet of the furthest furniture. */
-const guessCorners = ({ width, height }: HTMLCanvasElement, detections: Detection[]): Point[] => {
+/** Furniture that stands on the floor: the wall ends a little above the feet of the furthest. */
+const ON_THE_FLOOR =
+  /Couch|Bed|Cabinet|Nightstand|Desk|[Tt]able|Chair|Refrigerator|Oven|Toilet|Bathtub|Washing/;
+
+/** First guess of the back wall: the one in the photo or, if it is not clear, the usual one. */
+const guessCorners = (photo: HTMLCanvasElement, detections: Detection[]): Point[] => {
+  const { width, height } = photo;
   const feet = detections
-    .filter(({ label }) => /Couch|Bed|Cabinet|Nightstand|Desk|[Tt]able|Chair/.test(label))
+    // Something this large is often the wall itself, taken for a wardrobe.
+    .filter(({ label, box }) => ON_THE_FLOOR.test(label) && !isWallSized(box, photo))
+    // The feet hidden behind something closer are not where the box ends.
+    .filter(
+      ({ box }) =>
+        !detections.some(
+          ({ label, box: other }) =>
+            ON_THE_FLOOR.test(label) && other.ymax > box.ymax + height * 0.03 && contains(other, bottom(box)),
+        ),
+    )
     .map(({ box }) => box.ymax)
     .filter((y) => y > height * 0.5);
-  const floor = Math.min(height * 0.85, feet.length ? Math.min(...feet) - height * 0.03 : height * 0.7);
+  const foot = feet.length ? Math.min(height * 0.85, Math.min(...feet) - height * 0.03) : undefined;
+  const pixels = photo.getContext("2d")!.getImageData(0, 0, width, height);
+  const wall = findWall(
+    pixels,
+    detections.map(({ box }) => box),
+    foot,
+  );
+  if (wall) return [...wall];
+  const floor = foot ?? height * 0.7;
   return [
     [width * 0.12, height * 0.08],
     [width * 0.88, height * 0.08],

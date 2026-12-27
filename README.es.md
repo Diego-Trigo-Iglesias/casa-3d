@@ -46,7 +46,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 **De un artículo a una pieza.** Si el fondo de la foto es liso, el artículo se separa de él para leer sus colores y sus proporciones (`src/photo/image.ts` y `src/photo/dress.ts`). El mismo detector propone el tipo y tú lo confirmas.
 
-**Muebles.** Las piezas se generan con código, no se descargan: `src/scene/furniture.ts` construye las formas y `src/scene/materials.ts` dibuja la madera, la tela, la baldosa y el yeso.
+**Muebles.** Las piezas se generan con código, no se descargan: `src/scene/pieces/` construye las formas y `src/scene/materials.ts` dibuja la madera, la tela, la baldosa y el yeso.
 
 **Luz.** Mientras algo se mueve se dibuja una imagen por fotograma. Cuando se detiene, la escena se dibuja hasta 96 veces más (48 en móvil) y se calcula la media. En cada una cambian la posición de las luces dentro de su tamaño real y el desplazamiento de la cámara dentro del píxel. La media da sombras suaves, oclusión ambiental y bordes limpios. La luz que rebota en la sala se captura en un mapa de entorno, en dos pasadas.
 
@@ -87,7 +87,7 @@ npm run dev
 
 La demo se publica en GitHub Pages desde la rama `gh-pages`.
 
-Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`; `like` la marca como otra forma de una pieza básica), escribe cómo se construye en `src/scene/furniture.ts` y añade una miniatura de 144 px en `public/thumbs`. Los tests comprueban que no falte nada.
+Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`; `like` la marca como otra forma de una pieza básica), escribe cómo se construye en `src/scene/pieces/` y añade una miniatura de 144 px en `public/thumbs`. Los tests comprueban que no falte nada.
 
 ¿Has visto un fallo o tienes una idea? [Abre un issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues).
 

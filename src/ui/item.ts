@@ -1,4 +1,4 @@
-import { customObjects } from "../data/objects";
+import { customObjects, kindOf } from "../data/objects";
 import { createItem } from "../design/design";
 import type { Article } from "../design/design";
 import { dress } from "../photo/dress";
@@ -6,7 +6,7 @@ import { balance, crop, findSubject, openImage } from "../photo/image";
 import type { Subject } from "../photo/image";
 import { guessPieces, suggestSize } from "../photo/suggest";
 import type { Detection, Suggestion } from "../photo/suggest";
-import { field, fillSelect, get } from "./dom";
+import { field, fillPieces, get, pieceButton, thumb } from "./dom";
 import { readSize, showSize } from "./measures";
 import { createSearch } from "./search";
 
@@ -40,6 +40,23 @@ export const createItemAssistant = (done: (article: Article) => void) => {
     const piece = chosen();
     get("item-measures").hidden = !piece;
     if (piece) showSize(form, piece, suggestSize(piece.id, boxOf(piece.id)));
+    listShapes();
+  };
+  /** Other shapes of the same furniture, to choose the one that looks most like the photo. */
+  const listShapes = () => {
+    const shapes = customObjects.filter(({ id }) => kindOf(id) === kindOf(kind.value));
+    get("item-shapes").hidden = shapes.length < 2;
+    get("item-shapes-list").replaceChildren(
+      ...shapes.map(({ id, name }) => {
+        const button = pieceButton(thumb(id), name, () => {
+          kind.value = id;
+          refresh();
+          get("item-shapes-list").querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
+        });
+        button.setAttribute("aria-pressed", String(id === kind.value));
+        return button;
+      }),
+    );
   };
 
   const receive = (seen: Detection[] | null) => {
@@ -88,7 +105,8 @@ export const createItemAssistant = (done: (article: Article) => void) => {
     done(article);
   };
 
-  fillSelect(kind, [["", "Elige…"], ...customObjects.map(({ id, name }) => [id, name] as const)]);
+  kind.append(new Option("Elige…", ""));
+  fillPieces(kind);
   kind.addEventListener("change", refresh);
   form.addEventListener("submit", (event) => {
     event.preventDefault();

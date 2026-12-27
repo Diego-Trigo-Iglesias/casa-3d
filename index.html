@@ -93,6 +93,10 @@
             Artículo desde una foto
             <input type="file" id="item-file" accept="image/*" class="visually-hidden" />
           </label>
+          <label class="field"
+            >Buscar <input type="search" id="search" placeholder="Sofá, cocina, lámpara…" autocomplete="off"
+          /></label>
+          <p class="hint" id="search-empty" role="status"></p>
           <section id="articles" aria-labelledby="articles-title" hidden>
             <h3 id="articles-title">Mis artículos</h3>
             <div class="catalog-list" id="articles-list"></div>
@@ -223,8 +227,9 @@
             <input type="number" name="height" min="2" max="4.5" step="0.05" value="2.5" required />
           </label>
           <p class="hint" id="photo-size" role="status"></p>
-          <fieldset class="found">
+          <fieldset class="found" id="photo-found">
             <legend>Muebles encontrados</legend>
+            <button type="button" class="button" id="photo-all">Marcar o desmarcar todos</button>
             <ul id="photo-list"></ul>
           </fieldset>
           <div class="pair">
@@ -245,6 +250,10 @@
           >Qué es
           <select name="id" required></select
         ></label>
+        <fieldset class="found" id="item-shapes" hidden>
+          <legend>Elige la forma más parecida</legend>
+          <div class="catalog-list" id="item-shapes-list"></div>
+        </fieldset>
         <label class="field">
           Nombre (opcional) <input type="text" name="name" maxlength="40" autocomplete="off" />
         </label>
