@@ -29,7 +29,16 @@ const SECOND_AREAS: typeof COLOR_AREAS = {
   "padded-bed": { top: 0.02, bottom: 0.2 },
 };
 /** Furniture of a single material: the body is a darker shade of the fronts. */
-const ONE_MATERIAL = ["nightstand", "drawers", "sideboard", "bookcase", "wardrobe", "table", "coffee-table"];
+const ONE_MATERIAL = [
+  "wood-chair",
+  "nightstand",
+  "drawers",
+  "sideboard",
+  "bookcase",
+  "wardrobe",
+  "table",
+  "coffee-table",
+];
 
 const darken = (color: string) => {
   const channels = [1, 3, 5].map((start) => Math.round(parseInt(color.slice(start, start + 2), 16) * 0.78));
@@ -60,11 +69,22 @@ export const dress = (
       subject?.has,
     );
   const kind = kindOf(id);
-  const color = read(COLOR_AREAS[kind] ?? { top: 0.25, bottom: 0.75 }, 0.2);
+  // Of a table that the photo cuts below, only the top is seen.
+  const isCut = kind === "table" && box.ymax > pixels.height * 0.985;
+  const color = read(
+    isCut ? { top: 0.35, bottom: 0.85 } : (COLOR_AREAS[kind] ?? { top: 0.25, bottom: 0.75 }),
+    0.2,
+  );
   if (!color) return suggestion;
   const [, usual] = piece.colors;
   if (!usual) return { ...suggestion, colors: [color] };
   const area = SECOND_AREAS[id] ?? SECOND_AREAS[kind];
   const second = subject && area && read(area, 0);
-  return { ...suggestion, colors: [color, second || (ONE_MATERIAL.includes(kind) ? darken(color) : usual)] };
+  return {
+    ...suggestion,
+    colors: [
+      color,
+      second || (ONE_MATERIAL.some((one) => one === id || one === kind) ? darken(color) : usual),
+    ],
+  };
 };

@@ -7,12 +7,19 @@ type Box = Detection["box"];
 /** Side of the square image that the detector expects. */
 export const DETECTOR_SIZE = 640;
 
-export const toDetector = (photo: HTMLCanvasElement) => {
+export interface Region {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export const toDetector = (photo: HTMLCanvasElement, { x, y, width, height }: Region) => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = DETECTOR_SIZE;
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   context.imageSmoothingQuality = "high";
-  context.drawImage(photo, 0, 0, DETECTOR_SIZE, DETECTOR_SIZE);
+  context.drawImage(photo, x, y, width, height, 0, 0, DETECTOR_SIZE, DETECTOR_SIZE);
   return context.getImageData(0, 0, DETECTOR_SIZE, DETECTOR_SIZE).data;
 };
 
@@ -149,7 +156,12 @@ export const findSubject = (image: ImageData): Subject | null => {
 };
 
 /** Colours of the walls and kind of floor, leaving out what is in front of them. */
-export const readLook = (image: ImageData, quad: Quad, boxes: Box[]) => {
+export const readLook = (
+  image: ImageData,
+  quad: Quad,
+  boxes: Box[],
+  isFloor: (x: number, y: number) => boolean,
+) => {
   const isClear = (x: number, y: number) =>
     !boxes.some(({ xmin, ymin, xmax, ymax }) => x >= xmin && x <= xmax && y >= ymin && y <= ymax);
   const [topLeft, topRight, bottomRight, bottomLeft] = quad;
@@ -164,7 +176,7 @@ export const readLook = (image: ImageData, quad: Quad, boxes: Box[]) => {
     image,
     (x, y) => x > rightEdge && y > topRight[1] && y < bottomRight[1] && isClear(x, y),
   );
-  const ground = medianColor(image, (x, y) => y > Math.max(bottomLeft[1], bottomRight[1]) && isClear(x, y));
+  const ground = medianColor(image, (x, y) => isClear(x, y) && isFloor(x, y));
 
   // A wall that is not seen takes the colour of the one opposite, or of the back one.
   const known = back ?? left ?? right ?? [239, 233, 223];

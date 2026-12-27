@@ -1,5 +1,6 @@
 import type { Point, Quad } from "./geometry";
-import type { Detection } from "./suggest";
+import { CEILINGS } from "./suggest";
+import type { Detection, Eye } from "./suggest";
 
 type Box = Detection["box"];
 
@@ -11,6 +12,11 @@ const FULL_EDGE = 22;
 const SAMPLES = 36;
 /** Seams are often hidden by curtains and furniture, so they count less than the sides. */
 const SEAM_WEIGHT = 0.6;
+/** An edge that goes straight on past a corner means that the corner is not there. */
+const OVERRUN = 0.08;
+const OVERRUN_WEIGHT = 0.4;
+/** How many times the height of the camera fits in the wall: nobody takes a photo from the floor or the ceiling. */
+const USUAL_RISE = [1.25, 3.7] as const;
 /** Share of the outline that must follow an edge to trust the result. */
 const ENOUGH = 0.4;
 
@@ -56,9 +62,14 @@ type Outline = [
 /**
  * Looks for the back wall as the outline with the most change of colour along its four sides and
  * along the seams that leave its corners. Null when no outline is clear enough. What is inside the
- * boxes hides the wall and does not count. `foot`: height at which the wall probably ends.
+ * boxes hides the wall and does not count. `foot`: height at which the wall probably ends. `eye`: from where the photo was taken, if it is known.
  */
-export const findWall = (image: ImageData, boxes: Box[] = [], foot?: number): Quad | null => {
+export const findWall = (
+  image: ImageData,
+  boxes: Box[] = [],
+  foot?: number,
+  eye?: Eye | null,
+): Quad | null => {
   const { pixels, columns, rows, scale } = reduce(image);
   const hidden = new Uint8Array(columns * rows);
   for (const { xmin, ymin, xmax, ymax } of boxes.filter((box) => !isWallSized(box, image))) {
@@ -115,12 +126,20 @@ export const findWall = (image: ImageData, boxes: Box[] = [], foot?: number): Qu
     if (reach * Math.hypot(dx, dy) < columns * 0.04) return 0;
     return follow(slanted, [x, y], [x + dx * reach, y + dy * reach]);
   };
+  /** Whether an edge goes on past a corner in the direction it had, which real corners do not do. */
+  const followPast = (strength: Float32Array, [x, y]: Point, dx: number, dy: number) =>
+    follow(strength, [x + dx * 0.25, y + dy * 0.25], [x + dx, y + dy]);
   const toQuad = ([left, right, topLeft, topRight, bottomRight, bottomLeft]: Outline): Quad => [
     [left, topLeft],
     [right, topRight],
     [right, bottomRight],
     [left, bottomLeft],
   ];
+  // Phones are held almost level, which leaves the horizon in the middle.
+  const horizon = eye ? eye.horizon * scale : rows / 2;
+  const [lowest, highest] = eye
+    ? (CEILINGS.map((ceiling) => ceiling / eye.height) as [number, number])
+    : USUAL_RISE;
   const score = (outline: Outline) => {
     const [left, right, topLeft, topRight, bottomRight, bottomLeft, farX, farY] = outline;
     const isUsual =
@@ -134,15 +153,29 @@ export const findWall = (image: ImageData, boxes: Box[] = [], foot?: number): Qu
       Math.abs(bottomLeft - bottomRight) < rows * 0.15 &&
       Math.abs(farX / columns - 0.5) < 0.3 &&
       Math.abs(farY / rows - 0.5) < 0.2;
-    if (!isUsual) return -1;
+    const end = (bottomLeft + bottomRight) / 2;
+    const rise = (end - (topLeft + topRight) / 2) / (end - horizon);
+    if (!isUsual || rise < lowest || rise > highest) return -1;
     const [a, b, c, d] = toQuad(outline);
     const sides = follow(level, a, b) + follow(upright, b, c) + follow(level, c, d) + follow(upright, d, a);
     const seams = [a, b, c, d].reduce((sum, corner) => sum + followSeam(corner, [farX, farY]), 0);
-    const end = foot === undefined ? null : foot * scale;
-    const miss = end === null ? 0 : Math.abs(bottomLeft - end) + Math.abs(bottomRight - end);
+    const reach = columns * OVERRUN;
+    const past = [a, b, c, d].reduce(
+      (sum, corner, i) =>
+        sum +
+        followPast(level, corner, i % 3 === 0 ? -reach : reach, 0) +
+        followPast(upright, corner, 0, i < 2 ? -reach : reach),
+      0,
+    );
+    const miss =
+      foot === undefined ? 0 : Math.abs(bottomLeft - foot * scale) + Math.abs(bottomRight - foot * scale);
     // Seen from one side, the top and the bottom lean by the same amount in opposite directions.
     const twist = Math.abs(topRight - topLeft + bottomRight - bottomLeft);
-    return (sides + seams * SEAM_WEIGHT) / (4 + 4 * SEAM_WEIGHT) - (miss * 0.75 + twist) / rows;
+    return (
+      (sides + seams * SEAM_WEIGHT) / (4 + 4 * SEAM_WEIGHT) -
+      (past / 8) * OVERRUN_WEIGHT -
+      (miss * 0.75 + twist) / rows
+    );
   };
 
   let best: Outline | null = null;

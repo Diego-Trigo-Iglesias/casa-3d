@@ -3,7 +3,7 @@ import type { Vec3 } from "../data/objects";
 import { sizeOf } from "./design";
 import type { Design, Item, RoomSpec } from "./design";
 
-/** The back wall never moves, so the window, the sun and the camera keep their place. */
+/** The back wall never moves, so the camera keeps its place. */
 export const BACK = -2.2;
 
 export const roomBounds = ({ width, depth }: Pick<RoomSpec, "width" | "depth">) => ({

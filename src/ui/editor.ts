@@ -3,6 +3,7 @@ import type { Category, Vec3 } from "../data/objects";
 import {
   createItem,
   FLOORS,
+  WINDOWS,
   PATTERNS,
   paintAll,
   ROOM_LIMITS,
@@ -128,6 +129,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     field(pieceForm, "uid").value = selected ?? "";
     for (const name of [...AXES, "ground", "floor"] as const)
       field(roomForm, name).value = String(room[name]);
+    field(roomForm, "window").value = room.window ?? "left";
     for (const wall of WALLS) field(roomForm, `wall-${wall}`).value = room.walls[wall];
 
     const item = current();
@@ -258,6 +260,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   listPieces("Objetos del salón de ejemplo", objects);
   fillSelect(field<HTMLSelectElement>(pieceForm, "pattern"), Object.entries(PATTERNS));
   fillSelect(field<HTMLSelectElement>(roomForm, "floor"), Object.entries(FLOORS));
+  fillSelect(field<HTMLSelectElement>(roomForm, "window"), Object.entries(WINDOWS));
   for (const name of AXES) {
     const [min, max] = ROOM_LIMITS[name];
     Object.assign(field(roomForm, name), { min: String(min), max: String(max) });

@@ -237,6 +237,26 @@ const wingChair: Builder = (workshop) => {
   }
 };
 
+/** Dining chair with a back of horizontal slats. */
+const woodChair: Builder = ({ size: [width, height, depth], colors, box }) => {
+  const frame = wood(colors[0]!);
+  const seat = 0.45;
+  const leg = 0.034;
+  const [x, front, back] = [(width - leg) / 2, (depth - leg) / 2, -(depth - leg) / 2];
+  for (const side of SIDES) {
+    box([leg, seat, leg], [side * x, seat / 2, front], frame);
+    box([leg, height, leg], [side * x, height / 2, back], frame);
+    box([leg * 0.6, leg * 0.7, depth - leg], [side * x, 0.2, 0], frame);
+  }
+  for (const z of [front, back]) box([width - leg, leg * 0.7, leg * 0.6], [0, 0.26, z], frame);
+  box([width - leg, 0.05, depth - leg], [0, seat - 0.035, 0], frame);
+  box([width, 0.022, depth - leg * 0.6], [0, seat, leg * 0.3], wood(colors[1]!));
+  const SLATS = 4;
+  const gap = (height - seat - 0.04) / SLATS;
+  for (let i = 0; i < SLATS; i++)
+    box([width - leg, gap * 0.5, 0.016], [0, height - gap * (i + 0.35), back], frame);
+};
+
 /** Moulded chair on wooden legs. */
 const shellChair: Builder = (workshop) => {
   const { size, colors, part } = workshop;
@@ -267,6 +287,7 @@ export const seats: Record<string, Builder> = {
   "swivel-armchair": swivelArmchair,
   "wing-chair": wingChair,
   chair,
+  "wood-chair": woodChair,
   "shell-chair": shellChair,
   "office-chair": officeChair,
   "bar-stool": barStool,

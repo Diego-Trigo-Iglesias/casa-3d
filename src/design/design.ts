@@ -16,12 +16,22 @@ export type Pattern = keyof typeof PATTERNS;
 export const WALLS = ["back", "left", "right", "front"] as const;
 export type Wall = (typeof WALLS)[number];
 
+/** Where the window can be. */
+export const WINDOWS: Record<Wall, string> = {
+  left: "Pared izquierda",
+  right: "Pared derecha",
+  back: "Pared del fondo",
+  front: "Pared del frente",
+};
+
 export interface RoomSpec {
   width: number;
   depth: number;
   height: number;
-  /** Colour of each wall. The window is in the left one. */
+  /** Colour of each wall. */
   walls: Record<Wall, string>;
+  /** Wall with the window. Default: the left one. */
+  window?: Wall;
   floor: Floor;
   /** Colour of the floor. The parquet is a photo and keeps its own. */
   ground: string;
@@ -154,6 +164,7 @@ export const parseDesign = (text: string): Design | null => {
     isRecord(walls) &&
     WALLS.every((wall) => isColor(walls[wall])) &&
     isColor(room.ground) &&
+    (room.window === undefined || WALLS.includes(room.window as Wall)) &&
     isKeyOf(room.floor, FLOORS);
   if (!isRoom || items.length > MAX_ITEMS || !items.every(isItem)) return null;
   if (new Set(items.map(({ uid }) => uid)).size !== items.length) return null;

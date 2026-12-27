@@ -171,6 +171,10 @@
               <select name="floor"></select></label
             ><label class="field">Color del suelo <input type="color" name="ground" /></label>
           </div>
+          <label class="field"
+            >Ventana
+            <select name="window"></select
+          ></label>
           <button type="button" id="snapshot" class="button">Descargar imagen</button>
           <button type="button" id="export" class="button">Exportar proyecto</button>
           <p class="hint">La habitación se guarda sola en este navegador.</p>
@@ -230,7 +234,10 @@
           <p class="hint" id="photo-size" role="status"></p>
           <fieldset class="found" id="photo-found">
             <legend>Muebles encontrados</legend>
-            <button type="button" class="button" id="photo-all">Marcar o desmarcar todos</button>
+            <div class="pair">
+              <button type="button" class="button" id="photo-mark" aria-pressed="false">Señalar otro</button>
+              <button type="button" class="button" id="photo-all">Quitar todos</button>
+            </div>
             <ul id="photo-list"></ul>
           </fieldset>
           <div class="pair">

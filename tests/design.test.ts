@@ -62,6 +62,12 @@ describe("proyecto", () => {
     expect(parseDesign(JSON.stringify(design))).toEqual(design);
   });
 
+  it("acepta la ventana en cualquier pared, y en ninguna otra parte", () => {
+    const withWindow = (window: unknown) => JSON.stringify({ ...salon, room: { ...salon.room, window } });
+    expect(parseDesign(withWindow("front"))!.room.window).toBe("front");
+    expect(parseDesign(withWindow("techo"))).toBeNull();
+  });
+
   const change = (edit: (design: any) => void) => {
     const design = structuredClone(salon);
     edit(design);

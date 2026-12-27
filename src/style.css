@@ -603,6 +603,14 @@ dialog.wide {
   fill: rgb(159 211 255 / 25%);
 }
 
+#photo-view.is-marking {
+  cursor: crosshair;
+}
+
+#photo-view.is-marking circle {
+  pointer-events: none;
+}
+
 .photo-layout progress {
   width: 100%;
   accent-color: var(--accent);
