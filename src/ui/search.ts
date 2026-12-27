@@ -1,6 +1,13 @@
 import type { DetectorMessage, DetectorRequest } from "../photo/detector.worker";
 import { toDetector } from "../photo/image";
+import type { Region } from "../photo/image";
 import type { Detection } from "../photo/suggest";
+
+/** Furniture further away looks small: the lower part of a room is also looked at in two halves. */
+export const ROOM_PARTS: Region[] = [
+  { x: 0, y: 0.4, width: 0.6, height: 0.6 },
+  { x: 0.4, y: 0.4, width: 0.6, height: 0.6 },
+];
 
 /** Looks for furniture in a photo, in another thread, and tells how it goes. */
 export const createSearch = (status: HTMLElement, progress: HTMLProgressElement) => {
@@ -11,10 +18,14 @@ export const createSearch = (status: HTMLElement, progress: HTMLProgressElement)
     worker = null;
   };
 
-  /** `done` receives null if the search fails, and returns what to tell. */
+  /**
+   * `parts`: regions to look at more closely, as shares of the photo.
+   * `done` receives null if the search fails, and returns what to tell.
+   */
   const start = (
     photo: HTMLCanvasElement,
     threshold: number,
+    parts: Region[],
     done: (detections: Detection[] | null) => string,
   ) => {
     stop();
@@ -39,8 +50,20 @@ export const createSearch = (status: HTMLElement, progress: HTMLProgressElement)
     });
     worker.addEventListener("error", ({ message }) => finish(null, message));
     const { width, height } = photo;
-    const request: DetectorRequest = { pixels: toDetector(photo), width, height, threshold };
-    worker.postMessage(request, [request.pixels.buffer]);
+    const views = [{ x: 0, y: 0, width: 1, height: 1 }, ...parts].map((part) => {
+      const region = {
+        x: part.x * width,
+        y: part.y * height,
+        width: part.width * width,
+        height: part.height * height,
+      };
+      return { region, pixels: toDetector(photo, region) };
+    });
+    const request: DetectorRequest = { views, threshold };
+    worker.postMessage(
+      request,
+      views.map(({ pixels }) => pixels.buffer),
+    );
   };
 
   return { start, stop };

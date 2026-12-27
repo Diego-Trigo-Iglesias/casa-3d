@@ -81,7 +81,7 @@ export const createItemAssistant = (done: (article: Article) => void) => {
     form.reset();
     refresh();
     dialog.showModal();
-    search.start(image, THRESHOLD, receive);
+    search.start(image, THRESHOLD, [], receive);
   };
 
   const create = () => {

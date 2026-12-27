@@ -15,18 +15,18 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 ## What you can do
 
-**Start from a photo.** Choose a picture of your room, empty or furnished. Casa 3D looks for the back wall and suggests its four corners, which you can correct. Then it finds the furniture, works out where it stands and how big it is, and builds each piece with those measurements and the colours of the photo. Pictures on the wall keep their image. Before creating the room you choose what to keep, or leave it empty to decorate it from scratch.
+**Start from a photo.** Choose a picture of your room, empty or furnished. Casa 3D looks for the back wall and suggests its four corners, which you can correct. Then it finds the furniture, works out where it stands and how big it is, and builds each piece with those measurements and the colours of the photo. Pictures on the wall keep their image, and chairs are lined up with their table and face it. If something is missed, you point it out by drawing a box on the photo. Before creating the room you choose what to keep, or leave it empty to decorate it from scratch.
 
 **Decorate it.**
 
-- Add any of 61 pieces for the living room, bedroom, kitchen, bathroom and decoration, with a search box, and adjust their size and colours.
+- Add any of 62 pieces for the living room, bedroom, kitchen, bathroom and decoration, with a search box, and adjust their size and colours.
 - Drag, rotate, duplicate and remove. What stands on a table or a shelf moves with it.
 - Swap a sofa, a chair or a table for another of its shapes without losing its colour or size.
 - Put your own image on a rug or a picture.
 - Start with an empty room made to measure and give each wall its own colour.
 - Add an article from its photo: Casa 3D suggests what it is, lets you pick the closest shape, takes its colours and builds the piece with the measurements you give.
 - Keep those articles in "Mis artículos" to use them in other rooms.
-- Change the floor and the size of the room.
+- Change the floor, the size of the room and the wall with the window.
 - Switch between the 3D view, the floor plan, day and night.
 - Undo and redo, download a picture, or export the project to a file. The room is also saved in the browser.
 
@@ -47,9 +47,9 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 **From photo to room.**
 
 1. The back wall is found as the outline that best follows the changes of colour in the photo, ignoring what the furniture hides. See `src/photo/corners.ts`.
-2. The four corners give the position of the camera and the width of the wall, from the height of the ceiling. See `src/photo/geometry.ts`.
-3. A detector runs in a separate thread and returns a box for each piece of furniture. See `src/photo/detector.worker.ts`.
-4. Each box is projected onto the floor or the wall to get its place and its size in metres. See `src/photo/suggest.ts`.
+2. The four corners give the position of the camera and the width of the wall, from the height of the ceiling. When whole chairs are in view, their size, which hardly varies, also gives the height of the ceiling and the tilt of the camera. See `src/photo/geometry.ts` and `src/photo/suggest.ts`.
+3. A detector runs in a separate thread and returns a box for each piece of furniture. It looks at the whole photo and then at the lower part in two halves, so as not to miss what is far away. See `src/photo/detector.worker.ts`.
+4. Each box is projected onto the floor or the wall to get its place and its size in metres. Tables and chairs are placed by their height when their legs are hidden (`src/photo/suggest.ts`), and finally lined up with each other (`src/photo/arrange.ts`).
 
 **From an article to a piece.** When the background of the photo is plain, the article is separated from it to read its colours and proportions (`src/photo/image.ts` and `src/photo/dress.ts`). The same detector suggests the type and you confirm it.
 
@@ -73,9 +73,9 @@ There is no server, account or analytics. The detector is served with the site, 
 
 - It recreates similar furniture, not an exact copy: shapes come from the catalogue and what the photo does not show is assumed.
 - It works best with a photo taken from the front, with the back wall and the floor visible. The measurements are estimates that depend on the height of the ceiling; you can correct them.
-- The suggested corners are most accurate in rooms seen from the front. With many windows, sloping ceilings or a wall that is almost hidden, you need to place them by hand.
+- The suggested corners are most accurate in rooms seen from the front. With two walls meeting in a corner, many windows, sloping ceilings or a wall that is almost hidden, you need to place them by hand.
 - An article created from its photo is a similar piece, not a copy: it keeps the type, the colours and the measurements, not the details of its design.
-- Rooms are rectangular, with the window on the left wall.
+- Rooms are rectangular and have one window, on the wall you choose. Windows, doors and wall coverings in the photo are not recognised.
 - Only the first three lamps give light.
 
 ## Development

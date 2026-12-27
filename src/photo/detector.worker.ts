@@ -1,6 +1,7 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 import runtime from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import { DETECTOR_SIZE } from "./image";
+import type { Region } from "./image";
 import type { Detection } from "./suggest";
 
 /**
@@ -42,10 +43,8 @@ const LABELS: Record<number, string> = {
 };
 
 export interface DetectorRequest {
-  pixels: Uint8ClampedArray;
-  /** Size of the photo, for the boxes. */
-  width: number;
-  height: number;
+  /** The whole photo first, and then the parts of it to look at more closely. */
+  views: { pixels: Uint8ClampedArray; region: Region }[];
   /** Lowest score, from 0 to 1, to take something as seen. */
   threshold: number;
 }
@@ -72,10 +71,11 @@ const download = async () => {
   return new Uint8Array(await new Blob(chunks).arrayBuffer());
 };
 
-const detect = async ({ pixels, width, height, threshold }: DetectorRequest): Promise<Detection[]> => {
-  const session = await InferenceSession.create(await download(), { executionProviders: ["wasm"] });
-  reply({ type: "progress", share: 1 });
-
+const detect = async (
+  session: InferenceSession,
+  { pixels, region: { x: left, y: top, width, height } }: DetectorRequest["views"][number],
+  threshold: number,
+) => {
   const area = DETECTOR_SIZE ** 2;
   const input = new Float32Array(area * 3);
   for (let i = 0; i < area; i++)
@@ -102,19 +102,42 @@ const detect = async ({ pixels, width, height, threshold }: DetectorRequest): Pr
       number,
     ];
     const box = {
-      xmin: (x - wide / 2) * width,
-      ymin: (y - tall / 2) * height,
-      xmax: (x + wide / 2) * width,
-      ymax: (y + tall / 2) * height,
+      xmin: left + (x - wide / 2) * width,
+      ymin: top + (y - tall / 2) * height,
+      xmax: left + (x + wide / 2) * width,
+      ymax: top + (y + tall / 2) * height,
     };
     detections.push({ label, score, box });
   }
   return detections;
 };
 
+/** What the edge of a part cuts is seen whole in the photo or in the part next to it. */
+const isCut = ({ xmin, ymin, xmax, ymax }: Detection["box"], part: Region, photo: Region) => {
+  const slack = part.width * 0.01;
+  return (
+    (part.x > 0 && xmin < part.x + slack) ||
+    (part.y > 0 && ymin < part.y + slack) ||
+    (part.x + part.width < photo.width && xmax > part.x + part.width - slack) ||
+    (part.y + part.height < photo.height && ymax > part.y + part.height - slack)
+  );
+};
+
+const search = async ({ views, threshold }: DetectorRequest) => {
+  const session = await InferenceSession.create(await download(), { executionProviders: ["wasm"] });
+  reply({ type: "progress", share: 1 });
+  const photo = views[0]!.region;
+  const detections: Detection[] = [];
+  for (const view of views) {
+    const seen = await detect(session, view, threshold);
+    detections.push(...seen.filter(({ box }) => !isCut(box, view.region, photo)));
+  }
+  return detections;
+};
+
 addEventListener("message", async ({ data }: MessageEvent<DetectorRequest>) => {
   try {
-    reply({ type: "done", detections: await detect(data) });
+    reply({ type: "done", detections: await search(data) });
   } catch (error) {
     reply({ type: "failed", reason: String(error) });
   }

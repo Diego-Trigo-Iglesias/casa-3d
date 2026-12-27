@@ -3,10 +3,17 @@ import { paintAll } from "../src/design/design";
 import { describe, expect, it } from "vitest";
 import { footprint, roomBounds } from "../src/design/placement";
 import { findWall } from "../src/photo/corners";
-import { hitPlane, solveView } from "../src/photo/geometry";
+import { hitPlane, levelQuad, solveView } from "../src/photo/geometry";
 import type { Point, Quad } from "../src/photo/geometry";
 import { colorOf, findSubject } from "../src/photo/image";
-import { buildDesign, guessPieces, suggestPieces, suggestSize } from "../src/photo/suggest";
+import {
+  buildDesign,
+  findEye,
+  guessCeiling,
+  guessPieces,
+  suggestPieces,
+  suggestSize,
+} from "../src/photo/suggest";
 import type { Detection } from "../src/photo/suggest";
 
 const image = { width: 1200, height: 900 };
@@ -220,6 +227,91 @@ const WHITE = [250, 250, 250];
 const isIn = (x: number, y: number, [left, top, right, bottom]: number[]) =>
   x >= left! && x < right! && y >= top! && y < bottom!;
 
+describe("un comedor", () => {
+  /** Box in the photo of something that takes this place in the room. */
+  const see = (
+    shoot: ReturnType<typeof camera>,
+    label: string,
+    [x, z]: [number, number],
+    [wide, tall, deep]: [number, number, number],
+    hidden = 0,
+  ) => {
+    const corners = [-0.5, 0.5].flatMap((i) =>
+      [-0.5, 0.5].flatMap((k) => [hidden, tall].map((y) => shoot(x + i * wide, y, z + k * deep))),
+    );
+    const [xs, ys] = [corners.map(([px]) => px), corners.map(([, py]) => py)];
+    return detection(label, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+  };
+  // Thin, as the detector sees the back of a chair right over its feet.
+  const CHAIR: [number, number, number] = [0.42, 0.88, 0.02];
+
+  it("saca de las sillas el horizonte, la altura de la cámara y la del techo", () => {
+    const shoot = camera(0, 0.06);
+    const [topLeft, topRight, bottomRight, bottomLeft] = wallOf(shoot);
+    const [top, foot] = [(topLeft[1] + topRight[1]) / 2, (bottomLeft[1] + bottomRight[1]) / 2];
+    const seen = [
+      see(shoot, "Chair", [1, 0.3], CHAIR),
+      see(shoot, "Chair", [3.2, 0.8], CHAIR),
+      see(shoot, "Chair", [2.2, 1.2], CHAIR),
+    ];
+    const eye = findEye(seen, image, foot)!;
+    expect(Math.abs(eye.horizon - shoot(2.2, 1.5, -1e6)[1])).toBeLessThan(25);
+    expect(eye.height).toBeCloseTo(1.5, 0);
+    expect(Math.abs(guessCeiling(eye, { top, foot }) - 2.5)).toBeLessThan(0.25);
+  });
+
+  it("no saca nada sin una silla entera", () => {
+    const cut = detection("Chair", 100, 600, 400, 900);
+    expect(findEye([cut, detection("Couch", 0, 500, 600, 800)], image, 600)).toBeNull();
+  });
+
+  it("corrige con el horizonte unas esquinas puestas a ojo", () => {
+    const shoot = camera(0, 0.1);
+    const [a, b, c, d] = wallOf(shoot);
+    const byHand: Quad = [
+      [a[0] + 6, a[1]],
+      [b[0] - 6, b[1]],
+      [c[0] + 6, c[1]],
+      [d[0] - 6, d[1]],
+    ];
+    const horizon = shoot(2.2, 1.5, -1e6)[1];
+    const error = (quad: Quad) => Math.abs(solveView(quad, image, 2.5)!.camera[1] - 1.5);
+    expect(error(levelQuad(byHand, image, horizon))).toBeLessThan(0.03);
+    expect(error(levelQuad(byHand, image, horizon))).toBeLessThan(error(byHand) / 4);
+  });
+
+  it("coloca una mesa y sus sillas aunque no se les vean las patas", () => {
+    const shoot = camera(0, 0);
+    const view = solveView(wallOf(shoot), image, 2.5)!;
+    const pieces = suggestPieces(
+      [
+        see(shoot, "Desk", [1.6, 1.5], [1.2, 0.75, 0.8], 0.4),
+        see(shoot, "Chair", [1.6, 2.1], CHAIR, 0.5),
+        see(shoot, "Chair", [1.6, 0.9], CHAIR, 0.5),
+      ],
+      { middle: 450, foot: 775 },
+    );
+    expect(pieces.map(({ id }) => id).sort()).toEqual(["table", "wood-chair", "wood-chair"]);
+    const { items } = buildDesign(view, pieces, look);
+    const table = items.find(({ id }) => id === "table")!;
+    // The room is centred, and its back wall is at -2.2.
+    expect(table.position[0]).toBeCloseTo(1.6 - 2, 0);
+    expect(Math.abs(table.position[2] - (1.5 - 2.2))).toBeLessThan(0.2);
+    expect(Math.abs(table.size![0] - 1.2)).toBeLessThan(0.2);
+    const yaws = items.filter(({ id }) => id === "wood-chair").map(({ yaw }) => yaw);
+    expect(yaws.sort((a, b) => a - b)).toEqual([0, 180]);
+  });
+
+  it("quita la ventana de donde cuelga un cuadro", () => {
+    const shoot = camera(0, 0);
+    const view = solveView(wallOf(shoot), image, 2.5)!;
+    const [x, y] = shoot(0, 1.5, 1.5);
+    const picture = { id: "picture", box: { xmin: x - 20, xmax: x + 20, ymin: y - 60, ymax: y + 60 } };
+    expect(buildDesign(view, [picture], look).room.window).toBe("front");
+    expect(buildDesign(view, [], look).room.window).toBeUndefined();
+  });
+});
+
 describe("artículo desde una foto", () => {
   it("separa el artículo del fondo, sin su sombra ni el ruido", () => {
     const shop = picture((x, y) => {
@@ -336,6 +428,22 @@ describe("pared del fondo", () => {
       expect(Math.abs(x - wall[i]![0]) / width).toBeLessThan(0.03);
       expect(Math.abs(y - wall[i]![1]) / height).toBeLessThan(0.03);
     });
+  });
+
+  it("no toma por esquina el final de un panel si la junta del techo sigue", () => {
+    const picture = paint([
+      [240, 240, 238],
+      [205, 205, 200],
+      [160, 120, 85],
+      [225, 225, 222],
+      [150, 150, 150],
+    ]);
+    // Wood on most of the wall, with an edge much clearer than the one of the corner.
+    for (let y = 50; y < 180; y++)
+      for (let x = 61; x < 215; x++)
+        if (y > 50 - ((x - 60) * 10) / 190 + 1) picture.data.set([190, 110, 40], (y * width + x) * 4);
+    const right = findWall(picture)![1][0];
+    expect(Math.abs(right - 250) / width).toBeLessThan(0.03);
   });
 
   it("no se inventa una pared en una foto lisa", () => {

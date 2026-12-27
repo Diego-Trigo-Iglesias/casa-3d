@@ -13,18 +13,18 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 ## Qué se puede hacer
 
-**Partir de una foto.** Elige una imagen de tu habitación, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. Los cuadros conservan su imagen. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
+**Partir de una foto.** Elige una imagen de tu habitación, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. Los cuadros conservan su imagen, y las sillas quedan alineadas con su mesa y mirando hacia ella. Si se le escapa algo, lo señalas tú con un recuadro sobre la foto. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
 
 **Decorarla.**
 
-- Añadir entre 61 piezas de salón, dormitorio, cocina, baño y decoración, con buscador, y ajustar sus medidas y colores.
+- Añadir entre 62 piezas de salón, dormitorio, cocina, baño y decoración, con buscador, y ajustar sus medidas y colores.
 - Arrastrar, girar, duplicar y quitar. Lo que está sobre una mesa o una balda se mueve con ella.
 - Cambiar un sofá, una silla o una mesa por otra de sus formas sin perder el color ni las medidas.
 - Poner una imagen tuya en una alfombra o en un cuadro.
 - Empezar con una habitación vacía a medida y dar a cada pared su color.
 - Añadir un artículo desde su foto: Casa 3D propone qué es, te deja elegir la forma más parecida, toma sus colores y crea la pieza con las medidas que indiques.
 - Guardar esos artículos en «Mis artículos» para usarlos en otras habitaciones.
-- Cambiar el suelo y las medidas de la sala.
+- Cambiar el suelo, las medidas de la sala y la pared de la ventana.
 - Alternar entre la vista 3D, el plano, el día y la noche.
 - Deshacer y rehacer, descargar una imagen o exportar el proyecto a un archivo. La sala también se guarda en el navegador.
 
@@ -45,9 +45,9 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 **De la foto a la sala.**
 
 1. La pared del fondo se busca como el contorno que mejor sigue los cambios de color de la foto, sin contar lo que tapan los muebles. Está en `src/photo/corners.ts`.
-2. Las cuatro esquinas dan la posición de la cámara y el ancho de la pared, a partir de la altura del techo. Está en `src/photo/geometry.ts`.
-3. Un detector trabaja en un hilo aparte y devuelve un recuadro por mueble. Está en `src/photo/detector.worker.ts`.
-4. Cada recuadro se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Está en `src/photo/suggest.ts`.
+2. Las cuatro esquinas dan la posición de la cámara y el ancho de la pared, a partir de la altura del techo. Si hay sillas enteras a la vista, su tamaño, que casi no varía, da también la altura del techo y la inclinación de la cámara. Está en `src/photo/geometry.ts` y `src/photo/suggest.ts`.
+3. Un detector trabaja en un hilo aparte y devuelve un recuadro por mueble. Mira la foto entera y después la parte de abajo en dos mitades, para no perder lo que está lejos. Está en `src/photo/detector.worker.ts`.
+4. Cada recuadro se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Las mesas y las sillas se sitúan por su altura cuando no se les ven las patas (`src/photo/suggest.ts`), y al final se alinean entre sí (`src/photo/arrange.ts`).
 
 **De un artículo a una pieza.** Si el fondo de la foto es liso, el artículo se separa de él para leer sus colores y sus proporciones (`src/photo/image.ts` y `src/photo/dress.ts`). El mismo detector propone el tipo y tú lo confirmas.
 
@@ -71,9 +71,9 @@ No hay servidor, cuentas ni analítica. El detector se sirve con la propia web, 
 
 - Recrea muebles parecidos, no una copia exacta: las formas salen del catálogo y lo que la foto no enseña se supone.
 - Funciona mejor con una foto tomada de frente, con la pared del fondo y el suelo a la vista. Las medidas son estimaciones que dependen de la altura del techo; se pueden corregir.
-- Las esquinas propuestas aciertan más en habitaciones vistas de frente. Con muchas ventanas, techos inclinados o la pared casi tapada hay que recolocarlas a mano.
+- Las esquinas propuestas aciertan más en habitaciones vistas de frente. Con dos paredes en esquina, muchas ventanas, techos inclinados o la pared casi tapada hay que recolocarlas a mano.
 - Un artículo creado desde su foto es una pieza parecida, no una copia: conserva el tipo, los colores y las medidas, no los detalles de su diseño.
-- Las salas son rectangulares, con la ventana en la pared izquierda.
+- Las salas son rectangulares y tienen una ventana, en la pared que elijas. No se reconocen las ventanas, las puertas ni los revestimientos de la foto.
 - Solo dan luz las tres primeras lámparas.
 
 ## Desarrollo

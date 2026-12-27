@@ -379,6 +379,7 @@ export class Stage {
     if (!this.isReady || !this.room) return;
     const { depth, height } = this.design.room;
     const centre = new Vector3(0, Math.min(1.45, height / 2), BACK + depth * 0.44);
+    this.room.lookFrom(centre);
     this.outline.visible = false;
     for (const { root } of this.models.values()) this.setGlow(root);
     this.lighting.preview();
@@ -520,6 +521,7 @@ export class Stage {
     if (this.isPaused) return;
     if (this.travel) this.advanceTravel();
     else this.controls.update();
+    this.room?.lookFrom(this.camera.position);
 
     if (this.samples < 0) {
       this.lighting.preview();

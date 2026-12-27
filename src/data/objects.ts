@@ -426,6 +426,18 @@ export const customObjects: CustomObject[] = [
     colorNames: ["Asiento", "Madera"],
   },
   {
+    id: "wood-chair",
+    like: "chair",
+    name: "Silla de madera",
+    category: "asientos",
+    mount: "floor",
+    size: [0.44, 0.88, 0.48],
+    min: [0.36, 0.75, 0.4],
+    max: [0.6, 1.2, 0.6],
+    colors: ["#a9763f", "#8a5f36"],
+    colorNames: ["Madera", "Asiento"],
+  },
+  {
     id: "shell-chair",
     like: "chair",
     name: "Silla de carcasa",
