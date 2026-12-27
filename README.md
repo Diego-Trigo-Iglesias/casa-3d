@@ -8,19 +8,23 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 **[Open the live demo](https://diego-trigo-iglesias.github.io/casa-3d/)** (the interface is in Spanish)
 
+> **© 2026 Diego Trigo Iglesias. All rights reserved.**
+> This repository is public to be viewed, not to be copied. You may not copy, modify, redistribute, sell or present this project as your own, in whole or in part, without my written permission. [Details](#copyright).
+
 ![A living room in the editor, with the catalogue of pieces on the right](docs/editor.jpg)
 
 ## What you can do
 
-**Start from a photo.** Choose a picture of your room and drag four points to the corners of the back wall. Casa 3D finds the furniture, works out where it stands and how big it is, and builds each piece with those measurements and the colours of the photo. Pictures on the wall keep their image. You choose what to keep before creating the room.
+**Start from a photo.** Choose a picture of your room, empty or furnished. Casa 3D looks for the back wall and suggests its four corners, which you can correct. Then it finds the furniture, works out where it stands and how big it is, and builds each piece with those measurements and the colours of the photo. Pictures on the wall keep their image. Before creating the room you choose what to keep, or leave it empty to decorate it from scratch.
 
 **Decorate it.**
 
-- Add rugs, sofas, beds, tables, storage, lamps, plants, pictures and mirrors: 33 kinds of pieces, in any size and colour.
-- Drag, rotate, swap, duplicate and remove. What stands on a table moves with it.
+- Add any of 61 pieces for the living room, bedroom, kitchen, bathroom and decoration, with a search box, and adjust their size and colours.
+- Drag, rotate, duplicate and remove. What stands on a table or a shelf moves with it.
+- Swap a sofa, a chair or a table for another of its shapes without losing its colour or size.
 - Put your own image on a rug or a picture.
 - Start with an empty room made to measure and give each wall its own colour.
-- Add an article from its photo: Casa 3D suggests what it is, takes its colours and builds a similar piece with the measurements you give.
+- Add an article from its photo: Casa 3D suggests what it is, lets you pick the closest shape, takes its colours and builds the piece with the measurements you give.
 - Keep those articles in "Mis artículos" to use them in other rooms.
 - Change the floor and the size of the room.
 - Switch between the 3D view, the floor plan, day and night.
@@ -42,9 +46,10 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 **From photo to room.**
 
-1. The four corners give the position of the camera and the width of the wall, from the height of the ceiling. See `src/photo/geometry.ts`.
-2. A detector runs in a separate thread and returns a box for each piece of furniture. See `src/photo/detector.worker.ts`.
-3. Each box is projected onto the floor or the wall to get its place and its size in metres. See `src/photo/suggest.ts`.
+1. The back wall is found as the outline that best follows the changes of colour in the photo, ignoring what the furniture hides. See `src/photo/corners.ts`.
+2. The four corners give the position of the camera and the width of the wall, from the height of the ceiling. See `src/photo/geometry.ts`.
+3. A detector runs in a separate thread and returns a box for each piece of furniture. See `src/photo/detector.worker.ts`.
+4. Each box is projected onto the floor or the wall to get its place and its size in metres. See `src/photo/suggest.ts`.
 
 **From an article to a piece.** When the background of the photo is plain, the article is separated from it to read its colours and proportions (`src/photo/image.ts` and `src/photo/dress.ts`). The same detector suggests the type and you confirm it.
 
@@ -54,7 +59,7 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 **Speed.**
 
-- The first visit downloads about 200 KB. The detector (up to 36 MB) loads only with the first photo, and the models of the example room (11 MB) only when it is opened.
+- The first visit downloads about 230 KB. The detector (up to 36 MB) loads only with the first photo, and the models of the example room (11 MB) only when it is opened.
 - Resolution drops on its own while moving if the device cannot keep up. Still images keep all of it.
 - Shadows are redrawn only when something changes, and each material of a piece is a single draw call.
 
@@ -68,6 +73,7 @@ There is no server, account or analytics. The detector is served with the site, 
 
 - It recreates similar furniture, not an exact copy: shapes come from the catalogue and what the photo does not show is assumed.
 - It works best with a photo taken from the front, with the back wall and the floor visible. The measurements are estimates that depend on the height of the ceiling; you can correct them.
+- The suggested corners are most accurate in rooms seen from the front. With many windows, sloping ceilings or a wall that is almost hidden, you need to place them by hand.
 - An article created from its photo is a similar piece, not a copy: it keeps the type, the colours and the measurements, not the details of its design.
 - Rooms are rectangular, with the window on the left wall.
 - Only the first three lamps give light.
@@ -121,8 +127,19 @@ Found a bug or have an idea? [Open an issue](https://github.com/Diego-Trigo-Igle
 | Ceiling lamp    | [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01)       | James Ray Cock                           |
 | Floor           | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet)             | Jenelle van Heerden and Sergej Majboroda |
 
-## Origin and copyright
+## Copyright
 
-Casa 3D is an original project by Diego Trigo Iglesias, started in December 2026. It began as a 3D living room to explore and grew into a tool for designing rooms.
+**© 2026 Diego Trigo Iglesias. All rights reserved.**
 
-© 2026 Diego Trigo Iglesias. All rights reserved. You may view the code and use the demo; copying it, modifying it or using it in another product requires written permission. Versions up to commit `e550478` were published under the MIT licence. See the [licence](LICENSE) and the [third-party material](public/third-party.txt).
+Casa 3D is my own original project, started in December 2026. It began as a 3D living room to explore and grew into a tool for designing rooms. The code, the furniture generated by code, the interface design, the texts and the images are my work, except for the [third-party material](public/third-party.txt).
+
+| You may                               | You may not, without my written permission                            |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| View the code on GitHub               | Copy the code, the furniture or the design into another project       |
+| Use the demo                          | Publish a copy or a modified version, even for free                   |
+| Link to the project and credit me     | Sell it, build it into a product or service, or use it in a company   |
+| Ask me for permission for another use | Present it as your own in a portfolio, an assignment or a competition |
+
+The history of this repository records its authorship and dates. If I find an unauthorised copy, I will ask for it to be taken down.
+
+Versions up to commit `e550478` were published under the MIT licence and keep it; everything after that is covered by this notice. The full text is in the [licence](LICENSE). To ask for permission, contact me through [my GitHub profile](https://github.com/Diego-Trigo-Iglesias).

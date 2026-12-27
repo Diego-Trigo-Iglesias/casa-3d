@@ -262,9 +262,14 @@ a {
 
 /* The object stays visible above the sheet (portrait) or beside the panel. */
 @media (max-width: 767px) and (orientation: portrait) {
-  .has-focus #scene,
-  .is-decorating #scene {
+  .has-focus #scene {
     height: 56dvh;
+  }
+
+  /* Between the header and the panel, so that the plan of a deep room is seen whole. */
+  .is-decorating #scene {
+    top: 64px;
+    height: calc(48dvh - 48px);
   }
 }
 
@@ -305,6 +310,14 @@ a {
 
 .editor {
   align-content: start;
+}
+
+/* From the top: centred, it would jump while searching. */
+@media (min-width: 768px) and (min-height: 481px), (orientation: landscape) and (min-height: 481px) {
+  .editor {
+    top: calc(var(--gap) + 60px);
+    transform: none;
+  }
 }
 
 [hidden] {

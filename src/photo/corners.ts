@@ -126,7 +126,7 @@ export const findWall = (image: ImageData, boxes: Box[] = [], foot?: number): Qu
     const isUsual =
       left >= 0 &&
       right < columns &&
-      right - left > columns * 0.3 &&
+      right - left > columns * 0.5 &&
       Math.min(bottomLeft - topLeft, bottomRight - topRight) > rows * 0.3 &&
       Math.min(topLeft, topRight) >= 0 &&
       Math.max(bottomLeft, bottomRight) < rows &&

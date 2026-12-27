@@ -88,8 +88,8 @@ export const settleInGap = (item: Item, { room, items }: Design): Item => {
   const wanted = settle(item, room);
   const isHung = mountOf(item) === "wall";
   if (!isHung && !isObstacle(item)) return wanted;
-  const rivals = items.filter((other) => (isHung ? mountOf(other) === "wall" : isObstacle(other)));
-  // On the walls the height also counts: there can be things above and below.
+  const rivals = items.filter((other) => isObstacle(other) || (isHung && mountOf(other) === "wall"));
+  // On the walls the height also counts: a shelf fits above a sofa, but not across a wardrobe.
   const isFree = (spot: Item) =>
     rivals.every((other) => {
       const [half, taken] = [footprint(spot), footprint(other)];

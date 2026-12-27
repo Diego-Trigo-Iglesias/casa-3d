@@ -6,19 +6,23 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 **[Ver la demo](https://diego-trigo-iglesias.github.io/casa-3d/)**
 
+> **© 2026 Diego Trigo Iglesias. Todos los derechos reservados.**
+> Este repositorio es público para poder verlo, no para copiarlo. No está permitido copiar, modificar, redistribuir, vender ni presentar como propio este proyecto, entero o en parte, sin mi permiso por escrito. [Más detalles](#derechos-de-autor).
+
 ![Un salón en el editor, con el catálogo de piezas a la derecha](docs/editor.jpg)
 
 ## Qué se puede hacer
 
-**Partir de una foto.** Elige una imagen de tu habitación y lleva cuatro puntos a las esquinas de la pared del fondo. Casa 3D encuentra los muebles, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. Los cuadros conservan su imagen. Antes de crear la sala eliges qué se queda.
+**Partir de una foto.** Elige una imagen de tu habitación, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. Los cuadros conservan su imagen. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
 
 **Decorarla.**
 
-- Añadir alfombras, sofás, camas, mesas, almacenaje, lámparas, plantas, cuadros y espejos: 33 tipos de piezas, de cualquier tamaño y color.
-- Arrastrar, girar, cambiar, duplicar y quitar. Lo que está sobre una mesa se mueve con ella.
+- Añadir entre 61 piezas de salón, dormitorio, cocina, baño y decoración, con buscador, y ajustar sus medidas y colores.
+- Arrastrar, girar, duplicar y quitar. Lo que está sobre una mesa o una balda se mueve con ella.
+- Cambiar un sofá, una silla o una mesa por otra de sus formas sin perder el color ni las medidas.
 - Poner una imagen tuya en una alfombra o en un cuadro.
 - Empezar con una habitación vacía a medida y dar a cada pared su color.
-- Añadir un artículo desde su foto: Casa 3D propone qué es, toma sus colores y crea una pieza parecida con las medidas que indiques.
+- Añadir un artículo desde su foto: Casa 3D propone qué es, te deja elegir la forma más parecida, toma sus colores y crea la pieza con las medidas que indiques.
 - Guardar esos artículos en «Mis artículos» para usarlos en otras habitaciones.
 - Cambiar el suelo y las medidas de la sala.
 - Alternar entre la vista 3D, el plano, el día y la noche.
@@ -40,9 +44,10 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 **De la foto a la sala.**
 
-1. Las cuatro esquinas dan la posición de la cámara y el ancho de la pared, a partir de la altura del techo. Está en `src/photo/geometry.ts`.
-2. Un detector trabaja en un hilo aparte y devuelve un recuadro por mueble. Está en `src/photo/detector.worker.ts`.
-3. Cada recuadro se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Está en `src/photo/suggest.ts`.
+1. La pared del fondo se busca como el contorno que mejor sigue los cambios de color de la foto, sin contar lo que tapan los muebles. Está en `src/photo/corners.ts`.
+2. Las cuatro esquinas dan la posición de la cámara y el ancho de la pared, a partir de la altura del techo. Está en `src/photo/geometry.ts`.
+3. Un detector trabaja en un hilo aparte y devuelve un recuadro por mueble. Está en `src/photo/detector.worker.ts`.
+4. Cada recuadro se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Está en `src/photo/suggest.ts`.
 
 **De un artículo a una pieza.** Si el fondo de la foto es liso, el artículo se separa de él para leer sus colores y sus proporciones (`src/photo/image.ts` y `src/photo/dress.ts`). El mismo detector propone el tipo y tú lo confirmas.
 
@@ -52,7 +57,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 **Velocidad.**
 
-- La primera visita descarga unos 200 KB. El detector (hasta 36 MB) solo se carga con la primera foto, y los modelos del salón de ejemplo (11 MB) solo al abrirlo.
+- La primera visita descarga unos 230 KB. El detector (hasta 36 MB) solo se carga con la primera foto, y los modelos del salón de ejemplo (11 MB) solo al abrirlo.
 - La resolución baja sola durante el movimiento si el equipo no mantiene la fluidez. Las imágenes quietas la conservan entera.
 - Las sombras solo se redibujan cuando algo cambia, y cada material de una pieza se dibuja en una única llamada.
 
@@ -66,6 +71,7 @@ No hay servidor, cuentas ni analítica. El detector se sirve con la propia web, 
 
 - Recrea muebles parecidos, no una copia exacta: las formas salen del catálogo y lo que la foto no enseña se supone.
 - Funciona mejor con una foto tomada de frente, con la pared del fondo y el suelo a la vista. Las medidas son estimaciones que dependen de la altura del techo; se pueden corregir.
+- Las esquinas propuestas aciertan más en habitaciones vistas de frente. Con muchas ventanas, techos inclinados o la pared casi tapada hay que recolocarlas a mano.
 - Un artículo creado desde su foto es una pieza parecida, no una copia: conserva el tipo, los colores y las medidas, no los detalles de su diseño.
 - Las salas son rectangulares, con la ventana en la pared izquierda.
 - Solo dan luz las tres primeras lámparas.
@@ -121,8 +127,19 @@ Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`; `
 | Lámpara de techo      | [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01)       | James Ray Cock                         |
 | Suelo                 | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet)             | Jenelle van Heerden y Sergej Majboroda |
 
-## Origen y derechos de autor
+## Derechos de autor
 
-Casa 3D es un proyecto propio de Diego Trigo Iglesias, iniciado en diciembre de 2026. Empezó como un salón 3D para explorar y evolucionó a una herramienta para diseñar habitaciones.
+**© 2026 Diego Trigo Iglesias. Todos los derechos reservados.**
 
-© 2026 Diego Trigo Iglesias. Todos los derechos reservados. Puedes ver el código y usar la demo; para copiarlo, modificarlo o usarlo en otro producto necesitas permiso por escrito. Las versiones hasta el commit `e550478` se publicaron con licencia MIT. Consulta la [licencia](LICENSE) y el [material de terceros](public/third-party.txt).
+Casa 3D es un proyecto original mío, iniciado en diciembre de 2026. Empezó como un salón 3D para explorar y evolucionó a una herramienta para diseñar habitaciones. El código, los muebles generados por código, el diseño de la interfaz, los textos y las imágenes son obra mía, salvo el [material de terceros](public/third-party.txt).
+
+| Puedes                                       | No puedes sin mi permiso por escrito                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| Ver el código en GitHub                      | Copiar el código, los muebles o el diseño en otro proyecto                 |
+| Usar la demo                                 | Publicar una copia o una versión modificada, aunque sea gratis             |
+| Enlazar el proyecto y citarlo con mi autoría | Venderlo, integrarlo en un producto o servicio, o usarlo en una empresa    |
+| Pedirme permiso para otro uso                | Presentarlo como propio en un portfolio, un trabajo de clase o un concurso |
+
+El historial de este repositorio deja constancia de la autoría y de las fechas. Si encuentro una copia no autorizada pediré su retirada.
+
+Las versiones hasta el commit `e550478` se publicaron con licencia MIT y la conservan; todo lo posterior queda bajo esta reserva. El texto completo está en la [licencia](LICENSE). Para pedir permiso, escríbeme desde [mi perfil de GitHub](https://github.com/Diego-Trigo-Iglesias).

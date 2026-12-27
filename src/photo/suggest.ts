@@ -228,6 +228,9 @@ const BY_THE_WALL = [
   "shower",
 ];
 
+/** A photo is not more precise than 5 cm. */
+const toStep = (metres: number) => Math.round(metres * 20) / 20;
+
 /** Builds the room of the photo with the pieces the person has confirmed. */
 export const buildDesign = (
   view: PhotoView,
@@ -236,8 +239,8 @@ export const buildDesign = (
 ): Design => {
   const room: RoomSpec = {
     ...look,
-    width: limit(view.wallWidth, ROOM_LIMITS.width),
-    depth: limit(view.camera[2] + 0.3, ROOM_LIMITS.depth),
+    width: limit(toStep(view.wallWidth), ROOM_LIMITS.width),
+    depth: limit(toStep(view.camera[2] + 0.3), ROOM_LIMITS.depth),
     height: limit(view.height, ROOM_LIMITS.height),
   };
   const toRoom = ([x, y, z]: Vec3): Vec3 => [x - view.wallWidth / 2, y, z + BACK];

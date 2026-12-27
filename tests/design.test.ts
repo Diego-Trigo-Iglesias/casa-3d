@@ -197,6 +197,17 @@ describe("colocación", () => {
       }
   });
 
+  it("cuelga encima de un sofá, pero no atravesando un armario", () => {
+    const back = roomBounds(room).back;
+    const shelf = createItem("wall-shelf", [0, 1.2, back]);
+    const place = (id: string) => settleInGap(shelf, withItems(settle(createItem(id, [0, 0, back]), room)));
+    expect(place("sofa").position[0]).toBe(0);
+    const spot = place("wardrobe");
+    const wardrobe = settle(createItem("wardrobe", [0, 0, back]), room);
+    const isBeside = Math.abs(spot.position[0]) >= footprint(spot).x + footprint(wardrobe).x - 1e-9;
+    expect(isBeside || spot.yaw !== 0).toBe(true);
+  });
+
   it("una balda sostiene cosas y se las lleva al moverla o al cambiar la sala", () => {
     const shelf = settle(createItem("wall-shelf", [1.99, 1.4, 0]), room);
     const top = shelf.position[1] + sizeOf(shelf)[1];
