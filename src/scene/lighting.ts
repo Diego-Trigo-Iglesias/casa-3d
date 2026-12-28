@@ -9,7 +9,7 @@ import {
   Vector3,
 } from "three";
 import { halton } from "./framing";
-import { BACK } from "../design/placement";
+import { BACK, roomBounds } from "../design/placement";
 import type { RoomSpec } from "../design/design";
 import type { Light } from "../data/objects";
 import type { Room } from "./room";
@@ -46,10 +46,11 @@ const MOODS: Record<TimeOfDay, Mood> = {
   },
 };
 
-/** From the left wall, where the window is. */
-const SUN_TARGET = new Vector3(2.8, 0, -0.55);
+/** From the window, seen as if it was in the left wall. */
+const SUN_TARGET = new Vector3(2.8, 0, 0);
 const SUN_DIRECTION = new Vector3(-5, 4.3, 1.1).normalize();
 const SUN_DISTANCE = 9;
+const UP = new Vector3(0, 1, 0);
 /** Room that the shadow maps were adjusted for. */
 const REFERENCE_DIAGONAL = Math.hypot(5.4, 6.6);
 /**
@@ -112,7 +113,7 @@ export const createLighting = (shadowSize: number) => {
 
   let mood = MOODS.day;
   let room: Room | undefined;
-  let left = 0;
+  let opening = { position: new Vector3(), turn: 0 };
   /** Larger rooms need the sun further away and wider shadow maps. */
   let spread = 1;
   let middle = 0;
@@ -135,11 +136,12 @@ export const createLighting = (shadowSize: number) => {
   let isPreviewReady = false;
 
   const placeSun = (x: number, y: number) => {
-    const side = new Vector3().crossVectors(SUN_DIRECTION, new Vector3(0, 1, 0)).normalize();
-    const up = new Vector3().crossVectors(side, SUN_DIRECTION);
-    sun.target.position.copy(SUN_TARGET).x += left;
+    const direction = SUN_DIRECTION.clone().applyAxisAngle(UP, opening.turn);
+    const side = new Vector3().crossVectors(direction, UP).normalize();
+    const up = new Vector3().crossVectors(side, direction);
+    sun.target.position.copy(SUN_TARGET).applyAxisAngle(UP, opening.turn).add(opening.position);
     sun.position
-      .copy(SUN_DIRECTION)
+      .copy(direction)
       .multiplyScalar(SUN_DISTANCE * spread)
       .add(sun.target.position);
     sun.position.addScaledVector(side, x).addScaledVector(up, y);
@@ -147,15 +149,17 @@ export const createLighting = (shadowSize: number) => {
 
   return {
     group,
-    setRoom(next: Room, { width, depth }: RoomSpec) {
+    setRoom(next: Room, spec: RoomSpec) {
+      const { width, depth } = spec;
       isPreviewReady = false;
       room = next;
-      left = -width / 2;
+      opening = next.window;
       middle = BACK + depth / 3;
       spread = Math.max(1, Math.hypot(width, depth) / REFERENCE_DIAGONAL);
       // Far enough from the target of the sun to cover the opposite corner of the room.
-      const reach =
-        Math.hypot(Math.max(SUN_TARGET.x, width - SUN_TARGET.x), BACK + depth - SUN_TARGET.z) + 0.3;
+      const { x, z } = SUN_TARGET.clone().applyAxisAngle(UP, opening.turn).add(opening.position);
+      const { left, right, back, front } = roomBounds(spec);
+      const reach = Math.hypot(Math.max(x - left, right - x), Math.max(z - back, front - z)) + 0.3;
       for (const { shadow } of [sun, ambient]) {
         const bounds = {
           left: -reach,

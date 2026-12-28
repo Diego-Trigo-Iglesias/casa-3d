@@ -6,21 +6,25 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 **[Ver la demo](https://diego-trigo-iglesias.github.io/casa-3d/)**
 
+> **© 2026 Diego Trigo Iglesias. Todos los derechos reservados.**
+> Este repositorio es público para poder verlo, no para copiarlo. No está permitido copiar, modificar, redistribuir, vender ni presentar como propio este proyecto, entero o en parte, sin mi permiso por escrito. [Más detalles](#derechos-de-autor).
+
 ![Un salón en el editor, con el catálogo de piezas a la derecha](docs/editor.jpg)
 
 ## Qué se puede hacer
 
-**Partir de una foto.** Elige una imagen de tu habitación y lleva cuatro puntos a las esquinas de la pared del fondo. Casa 3D encuentra los muebles, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. Los cuadros conservan su imagen. Antes de crear la sala eliges qué se queda.
+**Partir de una foto.** Elige una imagen de tu habitación, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. Los cuadros conservan su imagen, y las sillas quedan alineadas con su mesa y mirando hacia ella. Si se le escapa algo, lo señalas tú con un recuadro sobre la foto. Si la foto es de una esquina, un botón busca la arista entre las dos paredes. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
 
 **Decorarla.**
 
-- Añadir alfombras, sofás, camas, mesas, almacenaje, lámparas, plantas, cuadros y espejos: 24 tipos de piezas, de cualquier tamaño y color.
-- Arrastrar, girar, cambiar, duplicar y quitar. Lo que está sobre una mesa se mueve con ella.
+- Añadir entre 62 piezas de salón, dormitorio, cocina, baño y decoración, con buscador, y ajustar sus medidas y colores.
+- Arrastrar, girar, duplicar y quitar. Lo que está sobre una mesa o una balda se mueve con ella.
+- Cambiar un sofá, una silla o una mesa por otra de sus formas sin perder el color ni las medidas.
 - Poner una imagen tuya en una alfombra o en un cuadro.
-- Empezar con una habitación vacía a medida y dar a cada pared su color.
-- Añadir un artículo desde su foto: Casa 3D propone qué es, toma sus colores y crea una pieza parecida con las medidas que indiques.
+- Empezar con una habitación vacía a medida y dar a cada pared su color y su acabado: pintura, madera, piedra o ladrillo.
+- Añadir un artículo desde su foto: Casa 3D propone qué es, te deja elegir la forma más parecida, toma sus colores y crea la pieza con las medidas que indiques.
 - Guardar esos artículos en «Mis artículos» para usarlos en otras habitaciones.
-- Cambiar el suelo y las medidas de la sala.
+- Cambiar el suelo, las medidas de la sala y la pared de la ventana.
 - Alternar entre la vista 3D, el plano, el día y la noche.
 - Deshacer y rehacer, descargar una imagen o exportar el proyecto a un archivo. La sala también se guarda en el navegador.
 
@@ -40,20 +44,22 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 **De la foto a la sala.**
 
-1. Las cuatro esquinas dan la posición de la cámara y el ancho de la pared, a partir de la altura del techo. Está en `src/photo/geometry.ts`.
-2. Un detector trabaja en un hilo aparte y devuelve un recuadro por mueble. Está en `src/photo/detector.worker.ts`.
-3. Cada recuadro se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Está en `src/photo/suggest.ts`.
+1. La pared del fondo se busca como el contorno que mejor sigue los cambios de color de la foto, sin contar lo que tapan los muebles. En la foto de una esquina se busca la arista, y el ángulo de la cámara decide cómo salen de ella las cuatro juntas. Está en `src/photo/corners.ts`.
+2. Las cuatro esquinas dan la posición de la cámara y el ancho de la pared, a partir de la altura del techo. Si hay sillas enteras a la vista, su tamaño, que casi no varía, da también la altura del techo y la inclinación de la cámara. Está en `src/photo/geometry.ts` y `src/photo/suggest.ts`.
+3. Un detector trabaja aparte, sin frenar la página, y devuelve un recuadro por mueble. Mira la foto entera y después la parte de abajo en dos mitades, para no perder lo que está lejos. Las tres vistas se analizan a la vez, en dos o tres hilos. Está en `src/photo/detector.worker.ts`.
+4. Cada recuadro se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Las mesas y las sillas se sitúan por su altura cuando no se les ven las patas (`src/photo/suggest.ts`), y al final se alinean entre sí (`src/photo/arrange.ts`).
 
 **De un artículo a una pieza.** Si el fondo de la foto es liso, el artículo se separa de él para leer sus colores y sus proporciones (`src/photo/image.ts` y `src/photo/dress.ts`). El mismo detector propone el tipo y tú lo confirmas.
 
-**Muebles.** Las piezas se generan con código, no se descargan: `src/scene/furniture.ts` construye las formas y `src/scene/materials.ts` dibuja la madera, la tela, la baldosa y el yeso.
+**Muebles.** Las piezas se generan con código, no se descargan: `src/scene/pieces/` construye las formas y `src/scene/materials.ts` dibuja la madera, la tela, la baldosa y el yeso.
 
 **Luz.** Mientras algo se mueve se dibuja una imagen por fotograma. Cuando se detiene, la escena se dibuja hasta 96 veces más (48 en móvil) y se calcula la media. En cada una cambian la posición de las luces dentro de su tamaño real y el desplazamiento de la cámara dentro del píxel. La media da sombras suaves, oclusión ambiental y bordes limpios. La luz que rebota en la sala se captura en un mapa de entorno, en dos pasadas.
 
 **Velocidad.**
 
-- La primera visita descarga unos 200 KB. El detector (hasta 36 MB) solo se carga con la primera foto, y los modelos del salón de ejemplo (11 MB) solo al abrirlo.
-- La resolución baja sola durante el movimiento si el equipo no mantiene la fluidez. Las imágenes quietas la conservan entera.
+- La primera visita descarga unos 230 KB. El detector (hasta 36 MB) solo se carga con la primera foto, y los modelos del salón de ejemplo (11 MB) solo al abrirlo.
+- La aplicación mide el refresco de la pantalla y espera a la tarjeta gráfica antes de darle más trabajo, para que la página responda siempre (`src/scene/Pace.ts`).
+- La resolución baja sola durante el movimiento si el equipo no mantiene la fluidez. La imagen quieta solo la reduce si tardaría más de unos 4 segundos, y la que se descarga la conserva entera.
 - Las sombras solo se redibujan cuando algo cambia, y cada material de una pieza se dibuja en una única llamada.
 
 **Accesibilidad.** Las piezas se eligen en una lista y se mueven con las flechas. Las esquinas de la foto también se mueven con el teclado y se respeta la preferencia de movimiento reducido. Sin WebGL se muestra una imagen y un aviso.
@@ -66,28 +72,31 @@ No hay servidor, cuentas ni analítica. El detector se sirve con la propia web, 
 
 - Recrea muebles parecidos, no una copia exacta: las formas salen del catálogo y lo que la foto no enseña se supone.
 - Funciona mejor con una foto tomada de frente, con la pared del fondo y el suelo a la vista. Las medidas son estimaciones que dependen de la altura del techo; se pueden corregir.
+- Las esquinas propuestas aciertan más en habitaciones vistas de frente. Con muchas ventanas, techos inclinados o la pared casi tapada hay que recolocarlas a mano.
 - Un artículo creado desde su foto es una pieza parecida, no una copia: conserva el tipo, los colores y las medidas, no los detalles de su diseño.
-- Las salas son rectangulares, con la ventana en la pared izquierda.
+- Las salas son rectangulares y tienen una ventana, en la pared que elijas. De la foto se lee el color de las paredes, pero no sus ventanas, sus puertas ni su acabado, que se elige a mano.
+- En la foto de una esquina solo se acierta si la arista se ve con claridad. Si no, la aplicación lo dice y hay que colocar los puntos.
 - Solo dan luz las tres primeras lámparas.
 
 ## Desarrollo
 
-Requiere Node.js 22.12 o superior.
+Requiere [Bun](https://bun.com) 1.5 y Node.js 22.12 o superior, que usa Vite para compilar.
 
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 | Comando          | Qué hace                                 |
 | ---------------- | ---------------------------------------- |
-| `npm run build`  | Comprueba los tipos y compila en `dist/` |
-| `npm test`       | Ejecuta los tests                        |
-| `npm run format` | Da formato al código                     |
+| `bun run build`  | Comprueba los tipos y compila en `dist/` |
+| `bun run verify` | Comprueba formato, reglas, tipos y tests |
+| `bun test`       | Ejecuta los tests                        |
+| `bun fmt`        | Da formato al código                     |
 
 La demo se publica en GitHub Pages desde la rama `gh-pages`.
 
-Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`), escribe cómo se construye en `src/scene/furniture.ts` y añade una miniatura de 144 px en `public/thumbs`. Los tests comprueban que no falte nada.
+Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`; `like` la marca como otra forma de una pieza básica), escribe cómo se construye en `src/scene/pieces/` y añade una miniatura de 144 px en `public/thumbs`. Los tests comprueban que no falte nada.
 
 ¿Has visto un fallo o tienes una idea? [Abre un issue](https://github.com/Diego-Trigo-Iglesias/casa-3d/issues).
 
@@ -121,8 +130,19 @@ Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`), 
 | Lámpara de techo      | [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01)       | James Ray Cock                         |
 | Suelo                 | [herringbone_parquet](https://polyhaven.com/a/herringbone_parquet)             | Jenelle van Heerden y Sergej Majboroda |
 
-## Origen y derechos de autor
+## Derechos de autor
 
-Casa 3D es un proyecto propio de Diego Trigo Iglesias, iniciado en diciembre de 2026. Empezó como un salón 3D para explorar y evolucionó a una herramienta para diseñar habitaciones.
+**© 2026 Diego Trigo Iglesias. Todos los derechos reservados.**
 
-© 2026 Diego Trigo Iglesias. Todos los derechos reservados. Puedes ver el código y usar la demo; para copiarlo, modificarlo o usarlo en otro producto necesitas permiso por escrito. Las versiones hasta el commit `e550478` se publicaron con licencia MIT. Consulta la [licencia](LICENSE) y el [material de terceros](public/third-party.txt).
+Casa 3D es un proyecto original mío, iniciado en diciembre de 2026. Empezó como un salón 3D para explorar y evolucionó a una herramienta para diseñar habitaciones. El código, los muebles generados por código, el diseño de la interfaz, los textos y las imágenes son obra mía, salvo el [material de terceros](public/third-party.txt).
+
+| Puedes                                       | No puedes sin mi permiso por escrito                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| Ver el código en GitHub                      | Copiar el código, los muebles o el diseño en otro proyecto                 |
+| Usar la demo                                 | Publicar una copia o una versión modificada, aunque sea gratis             |
+| Enlazar el proyecto y citarlo con mi autoría | Venderlo, integrarlo en un producto o servicio, o usarlo en una empresa    |
+| Pedirme permiso para otro uso                | Presentarlo como propio en un portfolio, un trabajo de clase o un concurso |
+
+El historial de este repositorio deja constancia de la autoría y de las fechas. Si encuentro una copia no autorizada pediré su retirada.
+
+Las versiones hasta el commit `e550478` se publicaron con licencia MIT y la conservan; todo lo posterior queda bajo esta reserva. El texto completo está en la [licencia](LICENSE). Para pedir permiso, escríbeme desde [mi perfil de GitHub](https://github.com/Diego-Trigo-Iglesias).

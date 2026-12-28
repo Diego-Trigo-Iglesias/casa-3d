@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { catalog, customObjects, findObject, objects } from "../src/data/objects";
-import { builders } from "../src/scene/furniture";
+import { builders } from "../src/scene/pieces";
 
 describe("catálogo de objetos", () => {
   it("no repite identificadores", () => {
@@ -14,6 +14,14 @@ describe("catálogo de objetos", () => {
     for (const { size, min, max, colors, colorNames } of customObjects) {
       expect(size.every((side, axis) => side >= min[axis]! && side <= max[axis]!)).toBe(true);
       expect(colorNames).toHaveLength(colors.length);
+    }
+  });
+
+  it("relaciona cada forma con una pieza básica de su misma clase", () => {
+    for (const { like, category, mount } of customObjects) {
+      if (!like) continue;
+      const basic = customObjects.find(({ id }) => id === like)!;
+      expect([basic.category, basic.mount, basic.like]).toEqual([category, mount, undefined]);
     }
   });
 

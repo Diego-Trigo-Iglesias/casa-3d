@@ -1,4 +1,4 @@
-import { customObjects } from "../data/objects";
+import { customObjects, kindOf } from "../data/objects";
 import { colorOf, crop } from "./image";
 import type { Subject } from "./image";
 import type { Suggestion } from "./suggest";
@@ -10,6 +10,7 @@ const COLOR_AREAS: Record<string, { top: number; bottom: number }> = {
   chair: { top: 0.1, bottom: 0.5 },
   table: { top: 0.02, bottom: 0.2 },
   "coffee-table": { top: 0.05, bottom: 0.3 },
+  cooker: { top: 0.05, bottom: 0.2 },
   "floor-lamp": { top: 0.02, bottom: 0.18 },
   "table-lamp": { top: 0.05, bottom: 0.4 },
   plant: { top: 0.1, bottom: 0.5 },
@@ -24,9 +25,20 @@ const SECOND_AREAS: typeof COLOR_AREAS = {
   "table-lamp": { top: 0.6, bottom: 0.95 },
   plant: { top: 0.85, bottom: 1 },
   "small-plant": { top: 0.7, bottom: 1 },
+  "swivel-armchair": { top: 0.85, bottom: 1 },
+  "padded-bed": { top: 0.02, bottom: 0.2 },
 };
 /** Furniture of a single material: the body is a darker shade of the fronts. */
-const ONE_MATERIAL = ["nightstand", "drawers", "sideboard", "bookcase", "wardrobe", "table", "coffee-table"];
+const ONE_MATERIAL = [
+  "wood-chair",
+  "nightstand",
+  "drawers",
+  "sideboard",
+  "bookcase",
+  "wardrobe",
+  "table",
+  "coffee-table",
+];
 
 const darken = (color: string) => {
   const channels = [1, 3, 5].map((start) => Math.round(parseInt(color.slice(start, start + 2), 16) * 0.78));
@@ -56,11 +68,23 @@ export const dress = (
       },
       subject?.has,
     );
-  const color = read(COLOR_AREAS[id] ?? { top: 0.25, bottom: 0.75 }, 0.2);
+  const kind = kindOf(id);
+  // Of a table that the photo cuts below, only the top is seen.
+  const isCut = kind === "table" && box.ymax > pixels.height * 0.985;
+  const color = read(
+    isCut ? { top: 0.35, bottom: 0.85 } : (COLOR_AREAS[kind] ?? { top: 0.25, bottom: 0.75 }),
+    0.2,
+  );
   if (!color) return suggestion;
   const [, usual] = piece.colors;
   if (!usual) return { ...suggestion, colors: [color] };
-  const area = SECOND_AREAS[id];
+  const area = SECOND_AREAS[id] ?? SECOND_AREAS[kind];
   const second = subject && area && read(area, 0);
-  return { ...suggestion, colors: [color, second || (ONE_MATERIAL.includes(id) ? darken(color) : usual)] };
+  return {
+    ...suggestion,
+    colors: [
+      color,
+      second || (ONE_MATERIAL.some((one) => one === id || one === kind) ? darken(color) : usual),
+    ],
+  };
 };

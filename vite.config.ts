@@ -1,7 +1,6 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite";
 
 export default defineConfig({
   base: "/casa-3d/",
-  build: { target: "es2023", chunkSizeWarningLimit: 800 },
-  test: { include: ["tests/**/*.test.ts"] },
+  build: { target: "es2023", chunkSizeWarningLimit: 850 },
 });

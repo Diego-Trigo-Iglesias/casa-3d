@@ -9,6 +9,17 @@
   color: var(--ink);
   background: #1d1a17;
   color-scheme: dark;
+  scrollbar-color: var(--line) transparent;
+}
+
+::selection {
+  background: var(--accent);
+  color: #1d1a17;
+}
+
+::placeholder {
+  color: #a89f93;
+  opacity: 1;
 }
 
 *,
@@ -209,6 +220,15 @@ a {
   border-radius: 22px;
 }
 
+/* Four names of different length: each one takes the room it needs. */
+.segments:has(label:nth-of-type(4)) {
+  grid-template-columns: repeat(4, auto);
+}
+
+.segments:has(label:nth-of-type(4)) span {
+  font-size: 0.875rem;
+}
+
 .segments legend,
 .visually-hidden {
   position: absolute;
@@ -262,9 +282,24 @@ a {
 
 /* The object stays visible above the sheet (portrait) or beside the panel. */
 @media (max-width: 767px) and (orientation: portrait) {
-  .has-focus #scene,
-  .is-decorating #scene {
+  .has-focus #scene {
     height: 56dvh;
+  }
+
+  /* The panel takes the bottom: the notices go under the header. */
+  :is(.has-focus, .is-decorating) .message {
+    inset-block: 72px auto;
+  }
+
+  /* The same height in every section, so that the room does not jump. */
+  .editor {
+    height: 52dvh;
+  }
+
+  /* Between the header and the panel, so that the plan of a deep room is seen whole. */
+  .is-decorating #scene {
+    top: 64px;
+    height: calc(48dvh - 48px);
   }
 }
 
@@ -287,6 +322,7 @@ a {
     z-index: 3;
     height: 100dvh;
     max-height: none;
+    padding: 14px;
     border-radius: 0;
     transform: none;
   }
@@ -305,6 +341,14 @@ a {
 
 .editor {
   align-content: start;
+}
+
+/* From the top: centred, it would jump while searching. */
+@media (min-width: 768px) and (min-height: 481px), (orientation: landscape) and (min-height: 481px) {
+  .editor {
+    top: calc(var(--gap) + 60px);
+    transform: none;
+  }
 }
 
 [hidden] {
@@ -330,6 +374,16 @@ a {
   border-color: var(--accent);
   background: var(--accent);
   color: #1d1a17;
+}
+
+.button.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+.pair .button {
+  padding-inline: 8px;
 }
 
 .button:has(input:focus-visible) {
@@ -364,6 +418,20 @@ a {
 
 .catalog-list button:hover {
   border-color: var(--accent);
+}
+
+.catalog-list button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.catalog-group {
+  display: grid;
+  gap: 14px;
+}
+
+#search-empty:empty {
+  display: none;
 }
 
 .catalog-list img {
@@ -576,6 +644,14 @@ dialog.wide {
   fill: rgb(159 211 255 / 25%);
 }
 
+#photo-view.is-marking {
+  cursor: crosshair;
+}
+
+#photo-view.is-marking circle {
+  pointer-events: none;
+}
+
 .photo-layout progress {
   width: 100%;
   accent-color: var(--accent);
@@ -594,6 +670,20 @@ dialog.wide {
   font-weight: 600;
 }
 
+.found > .pair {
+  margin-bottom: 8px;
+}
+
+/* However long the list of furniture is, the way on stays in view. */
+.actions {
+  position: sticky;
+  bottom: -24px;
+  z-index: 1;
+  margin-bottom: -24px;
+  padding-block: 12px 24px;
+  background: #1d1a17;
+}
+
 .found ul {
   display: grid;
   gap: 6px;
@@ -608,13 +698,16 @@ dialog.wide {
   justify-items: center;
 }
 
-@media (min-width: 860px) {
+@media (min-width: 860px), (min-width: 600px) and (orientation: landscape) {
   .photo-layout {
-    grid-template-columns: 1fr 320px;
+    grid-template-columns: 1fr minmax(auto, min(320px, 45%));
   }
+}
 
+@media (min-width: 860px) {
   .found ul {
-    max-height: 34dvh;
+    /* What the rest of the dialog leaves, so that its buttons are always in view. */
+    max-height: max(120px, calc(100dvh - 450px));
     overflow-y: auto;
   }
 }
@@ -673,6 +766,8 @@ body:not([data-state="loading"]) .loader {
 
 .message {
   position: fixed;
+  z-index: 4;
+  pointer-events: none;
   inset: auto var(--gap) 84px;
   width: fit-content;
   max-width: 46ch;

@@ -8,7 +8,9 @@ export type Quad = readonly [Point, Point, Point, Point];
  * shortcut: assumes the main camera of a phone (26 mm equivalent), so an ultra-wide photo gives wrong depths;
  * read the focal length from EXIF if that turns out to matter.
  */
-const FOCAL = 26 / 36;
+export const FOCAL = 26 / 36;
+/** Least distance from the camera to the side walls, in metres. */
+const FROM_CAMERA = 0.3;
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [
@@ -46,6 +48,7 @@ const isConvex = (quad: Quad, minimum: number) =>
   });
 
 export interface PhotoView {
+  image: { width: number; height: number };
   wallWidth: number;
   height: number;
   /** Position of the camera. Origin: bottom left of the back wall; x right, y up, z towards the camera. */
@@ -53,6 +56,27 @@ export interface PhotoView {
   /** Direction seen through a pixel. */
   ray: (point: Point) => Vec3;
 }
+
+/**
+ * How much the sides of the wall lean says how much the camera was tilted, but a few pixels change it by
+ * several degrees. When the horizon is known, leans the sides as they should.
+ */
+export const levelQuad = (quad: Quad, image: { width: number; height: number }, horizon: number): Quad => {
+  const focal = Math.max(image.width, image.height) * FOCAL;
+  const [cx, cy] = [image.width / 2, image.height / 2];
+  const tilt = (cy - horizon) / focal ** 2;
+  const lean = ([x0, y0]: Point, [x1, y1]: Point) => {
+    const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const slope = ((cx - x) * tilt) / (1 + tilt * (cy - y));
+    return [
+      [x + slope * (y0 - y), y0],
+      [x + slope * (y1 - y), y1],
+    ] as const;
+  };
+  const [topLeft, bottomLeft] = lean(quad[0], quad[3]);
+  const [topRight, bottomRight] = lean(quad[1], quad[2]);
+  return [topLeft, topRight, bottomRight, bottomLeft];
+};
 
 /** Finds where the photo was taken from, given the back wall and the real height of the ceiling. */
 export const solveView = (
@@ -78,10 +102,14 @@ export const solveView = (
   const corner = scaled(origin, 1 / scale);
 
   const camera: Vec3 = [-dot(corner, horizontal), height + dot(corner, vertical), dot(corner, inwards)];
-  const wallWidth = Math.hypot(...across) / scale;
+  // In a photo of a corner the wall goes on beyond what is seen, at least as far as the camera.
+  const before = Math.max(0, FROM_CAMERA - camera[0]);
+  camera[0] += before;
+  const wallWidth = Math.max(before + Math.hypot(...across) / scale, camera[0] + FROM_CAMERA);
   if (![...camera, wallWidth].every(Number.isFinite) || camera[2] <= 0.3) return null;
 
   return {
+    image,
     wallWidth,
     height,
     camera,
