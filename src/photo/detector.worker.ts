@@ -1,13 +1,9 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 import runtime from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import { DETECTOR_SIZE } from "./image";
+import type { Region } from "./image";
 import type { Detection } from "./suggest";
 
-/**
- * D-FINE trained with Objects365, which knows the usual furniture (Apache 2.0). Both the model and
- * the runtime are served with the site: no other server is involved.
- */
-const MODEL = `${import.meta.env.BASE_URL}detector/furniture.onnx`;
 /** Position in the output of the only classes that are used. */
 const LABELS: Record<number, string> = {
   3: "Chair",
@@ -23,50 +19,48 @@ const LABELS: Record<number, string> = {
   38: "Television",
   48: "Stool",
   51: "Couch",
+  53: "Basket",
   61: "Carpet",
   76: "Bed",
   80: "Mirror",
+  82: "Sink",
+  95: "Clock",
   99: "Table",
   122: "Nightstand",
+  134: "Refrigerator",
+  135: "Oven",
+  150: "Oven",
+  154: "Toilet",
   168: "Coffee table",
   169: "Side table",
+  192: "Bathtub",
+  221: "Washing machine",
 };
 
-export interface DetectorRequest {
+/** A part of a photo to look at. */
+export interface View {
   pixels: Uint8ClampedArray;
-  /** Size of the photo, for the boxes. */
-  width: number;
-  height: number;
+  region: Region;
+}
+export interface DetectorRequest {
+  model: Uint8Array;
+  views: View[];
+  /** Size of the whole photo. */
+  photo: { width: number; height: number };
   /** Lowest score, from 0 to 1, to take something as seen. */
   threshold: number;
 }
-export type DetectorMessage =
-  | { type: "progress"; share: number }
-  | { type: "done"; detections: Detection[] }
-  | { type: "failed"; reason: string };
+export type DetectorMessage = { type: "done"; detections: Detection[] } | { type: "failed"; reason: string };
 
 const reply = (message: DetectorMessage) => postMessage(message);
 
 env.wasm.wasmPaths = { wasm: runtime };
 
-const download = async () => {
-  const response = await fetch(MODEL);
-  if (!response.ok || !response.body) throw new Error(`${response.status} ${MODEL}`);
-  const total = Number(response.headers.get("content-length"));
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  let loaded = 0;
-  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array<ArrayBuffer>>) {
-    chunks.push(chunk);
-    loaded += chunk.length;
-    if (total) reply({ type: "progress", share: Math.min(1, loaded / total) });
-  }
-  return new Uint8Array(await new Blob(chunks).arrayBuffer());
-};
-
-const detect = async ({ pixels, width, height, threshold }: DetectorRequest): Promise<Detection[]> => {
-  const session = await InferenceSession.create(await download(), { executionProviders: ["wasm"] });
-  reply({ type: "progress", share: 1 });
-
+const detect = async (
+  session: InferenceSession,
+  { pixels, region: { x: left, y: top, width, height } }: View,
+  threshold: number,
+) => {
   const area = DETECTOR_SIZE ** 2;
   const input = new Float32Array(area * 3);
   for (let i = 0; i < area; i++)
@@ -93,19 +87,44 @@ const detect = async ({ pixels, width, height, threshold }: DetectorRequest): Pr
       number,
     ];
     const box = {
-      xmin: (x - wide / 2) * width,
-      ymin: (y - tall / 2) * height,
-      xmax: (x + wide / 2) * width,
-      ymax: (y + tall / 2) * height,
+      xmin: left + (x - wide / 2) * width,
+      ymin: top + (y - tall / 2) * height,
+      xmax: left + (x + wide / 2) * width,
+      ymax: top + (y + tall / 2) * height,
     };
     detections.push({ label, score, box });
   }
   return detections;
 };
 
+/** What the edge of a part cuts is seen whole in the photo or in the part next to it. */
+const isCut = (
+  { xmin, ymin, xmax, ymax }: Detection["box"],
+  part: Region,
+  photo: DetectorRequest["photo"],
+) => {
+  const slack = part.width * 0.01;
+  return (
+    (part.x > 0 && xmin < part.x + slack) ||
+    (part.y > 0 && ymin < part.y + slack) ||
+    (part.x + part.width < photo.width && xmax > part.x + part.width - slack) ||
+    (part.y + part.height < photo.height && ymax > part.y + part.height - slack)
+  );
+};
+
+const search = async ({ model, views, photo, threshold }: DetectorRequest) => {
+  const session = await InferenceSession.create(model, { executionProviders: ["wasm"] });
+  const detections: Detection[] = [];
+  for (const view of views) {
+    const seen = await detect(session, view, threshold);
+    detections.push(...seen.filter(({ box }) => !isCut(box, view.region, photo)));
+  }
+  return detections;
+};
+
 addEventListener("message", async ({ data }: MessageEvent<DetectorRequest>) => {
   try {
-    reply({ type: "done", detections: await detect(data) });
+    reply({ type: "done", detections: await search(data) });
   } catch (error) {
     reply({ type: "failed", reason: String(error) });
   }

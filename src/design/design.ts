@@ -1,4 +1,4 @@
-import { findPiece } from "../data/objects";
+import { findPiece, kindOf } from "../data/objects";
 import type { Vec3 } from "../data/objects";
 
 export const FLOORS = { wood: "Tarima", tiles: "Baldosa", carpet: "Moqueta", parquet: "Parqué" } as const;
@@ -16,12 +16,28 @@ export type Pattern = keyof typeof PATTERNS;
 export const WALLS = ["back", "left", "right", "front"] as const;
 export type Wall = (typeof WALLS)[number];
 
+/** Where the window can be. */
+export const WINDOWS: Record<Wall, string> = {
+  left: "Pared izquierda",
+  right: "Pared derecha",
+  back: "Pared del fondo",
+  front: "Pared del frente",
+};
+
+/** What a wall is finished with. The rest are painted. */
+export const COVERINGS = { wood: "Madera", stone: "Piedra", brick: "Ladrillo" } as const;
+export type Covering = keyof typeof COVERINGS;
+
 export interface RoomSpec {
   width: number;
   depth: number;
   height: number;
-  /** Colour of each wall. The window is in the left one. */
+  /** Colour of each wall. */
   walls: Record<Wall, string>;
+  /** Finish of the walls that are not just painted. */
+  coverings?: Partial<Record<Wall, Covering>>;
+  /** Wall with the window. Default: the left one. */
+  window?: Wall;
   floor: Floor;
   /** Colour of the floor. The parquet is a photo and keeps its own. */
   ground: string;
@@ -62,6 +78,12 @@ export const paintAll = (color: string): RoomSpec["walls"] => ({
   front: color,
 });
 
+/** Empty: just painted. */
+export const coverWall = (room: RoomSpec, wall: Wall, covering: Covering | ""): RoomSpec => {
+  const { [wall]: _, ...rest } = room.coverings ?? {};
+  return { ...room, coverings: covering ? { ...rest, [wall]: covering } : rest };
+};
+
 export const emptyDesign = (): Design => ({
   version: 2,
   room: {
@@ -82,6 +104,18 @@ export const createItem = (id: string, position: Vec3, extra: Partial<Item> = {}
   const piece = findPiece(id)!;
   const custom = "colors" in piece ? { size: piece.size, colors: piece.colors } : {};
   return { uid: crypto.randomUUID(), id, position, yaw: 0, scale: 1, ...custom, ...extra };
+};
+
+/** Another piece in the same place. A different shape of the same furniture keeps its size and its colours. */
+export const swapPiece = (item: Item, id: string): Item => {
+  const { uid, position, yaw } = item;
+  const next = createItem(id, position, { uid, yaw });
+  const piece = findPiece(id)!;
+  if (!("colors" in piece)) return { ...next, scale: item.scale };
+  if (!item.size || !item.colors || kindOf(id) !== kindOf(item.id)) return next;
+  const fitted = item.size.map((side, axis) => Math.min(piece.max[axis]!, Math.max(piece.min[axis]!, side)));
+  const size = (piece.isRound ? fitted.with(2, fitted[0]!) : fitted) as Vec3;
+  return { ...next, size, colors: piece.colors.map((usual, i) => item.colors![i] ?? usual) };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -142,6 +176,12 @@ export const parseDesign = (text: string): Design | null => {
     isRecord(walls) &&
     WALLS.every((wall) => isColor(walls[wall])) &&
     isColor(room.ground) &&
+    (room.coverings === undefined ||
+      (isRecord(room.coverings) &&
+        Object.entries(room.coverings).every(
+          ([wall, covering]) => WALLS.includes(wall as Wall) && isKeyOf(covering, COVERINGS),
+        ))) &&
+    (room.window === undefined || WALLS.includes(room.window as Wall)) &&
     isKeyOf(room.floor, FLOORS);
   if (!isRoom || items.length > MAX_ITEMS || !items.every(isItem)) return null;
   if (new Set(items.map(({ uid }) => uid)).size !== items.length) return null;

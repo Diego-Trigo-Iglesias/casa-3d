@@ -14,11 +14,13 @@ import {
   ShapeGeometry,
   SRGBColorSpace,
   TextureLoader,
+  Vector3,
 } from "three";
 import type { BufferGeometry, Material, MeshStandardMaterialParameters } from "three";
-import type { RoomSpec } from "../design/design";
+import { WALLS } from "../design/design";
+import type { RoomSpec, Wall } from "../design/design";
 import { roomBounds } from "../design/placement";
-import { floorFinishes, plasterBump } from "./materials";
+import { floorFinishes, plasterBump, wallCoverings } from "./materials";
 
 const loader = new TextureLoader();
 
@@ -72,20 +74,36 @@ const curtainGeometry = (width: number, height: number) => {
 
 export interface Room {
   group: Group;
+  /** Floor under the middle of the window, and turn of its wall from the left one. */
+  window: { position: Vector3; turn: number };
   /** Lets the light in without the walls blocking it (see Stage: ambient samples). */
   setCastShadow: (value: boolean) => void;
   setSky: (color: Color, intensity: number) => void;
+  /** Hides the window together with its wall when seen from outside. */
+  lookFrom: (camera: Vector3) => void;
   dispose: () => void;
 }
 
 export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameters): Room => {
   const { width: WIDTH, depth: DEPTH, height } = spec;
   const ROOM = roomBounds(spec);
-  const WINDOW = {
-    from: ROOM.back + 0.75,
-    to: Math.min(0.35, ROOM.front - 0.5),
-    bottom: 0.8,
-    top: Math.min(2.4, height - 0.3),
+  const centreZ = (ROOM.front + ROOM.back) / 2;
+  const side = spec.window ?? "left";
+  const isAcross = side === "back" || side === "front";
+  const length = isAcross ? WIDTH : DEPTH;
+  // Along the wall, from its middle. On the left it stays next to the back wall, however deep the room is.
+  const [from, to] =
+    side === "left"
+      ? [ROOM.back + 0.75 - centreZ, Math.min(0.35, ROOM.front - 0.5) - centreZ]
+      : [-Math.min(0.9, length / 2 - 0.5), Math.min(0.9, length / 2 - 0.5)];
+  const WINDOW = { from, to, bottom: 0.8, top: Math.min(2.4, height - 0.3) };
+
+  /** Middle of each wall on the floor, and turn that leaves the room towards its +x. */
+  const PLACES: Record<Wall, { x: number; z: number; turn: number }> = {
+    left: { x: ROOM.left, z: centreZ, turn: 0 },
+    front: { x: 0, z: ROOM.front, turn: Math.PI / 2 },
+    right: { x: ROOM.right, z: centreZ, turn: Math.PI },
+    back: { x: 0, z: ROOM.back, turn: -Math.PI / 2 },
   };
 
   const relief = { bumpMap: plasterBump(), bumpScale: 0.5, roughness: 0.92 };
@@ -102,23 +120,30 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
     place(mesh);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
-    if (isShell) shell.push(mesh);
+    if (isShell) {
+      shell.push(mesh);
+      // Drawn last, because the furniture hides much of it.
+      mesh.renderOrder = 1;
+    }
     return mesh;
   };
 
   // Single-sided planes: a wall disappears when the camera goes behind it.
-  const paint = (color: string) => new MeshStandardMaterial({ ...relief, color, shadowSide: DoubleSide });
+  const paint = (color: string, finish: MeshStandardMaterialParameters = relief) =>
+    new MeshStandardMaterial({ ...finish, color, shadowSide: DoubleSide });
+  const cover = (wall: Wall) => {
+    const covering = spec.coverings?.[wall];
+    return paint(spec.walls[wall], covering && wallCoverings[covering]());
+  };
   const walls = {
-    back: paint(spec.walls.back),
-    left: paint(spec.walls.left),
-    right: paint(spec.walls.right),
-    front: paint(spec.walls.front),
+    back: cover("back"),
+    left: cover("left"),
+    right: cover("right"),
+    front: cover("front"),
   };
   const ceilingMaterial = paint("#f6f3ec");
   const floorMaterial = new MeshStandardMaterial({ ...ground, shadowSide: DoubleSide });
   const trimMaterial = new MeshStandardMaterial({ color: "#f3efe7", roughness: 0.45 });
-
-  const centreZ = (ROOM.front + ROOM.back) / 2;
 
   add(
     metricPlane(WIDTH, DEPTH),
@@ -138,64 +163,59 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
     },
     true,
   );
-  add(metricPlane(WIDTH, height), walls.back, (m) => m.position.set(0, height / 2, ROOM.back), true);
-  add(
-    metricPlane(WIDTH, height),
-    walls.front,
-    (m) => {
-      m.rotation.y = Math.PI;
-      m.position.set(0, height / 2, ROOM.front);
-    },
-    true,
-  );
-  add(
-    metricPlane(DEPTH, height),
-    walls.right,
-    (m) => {
-      m.rotation.y = -Math.PI / 2;
-      m.position.set(ROOM.right, height / 2, centreZ);
-    },
-    true,
-  );
+  for (const wall of WALLS) {
+    const { x, z, turn } = PLACES[wall];
+    const wide = wall === "back" || wall === "front" ? WIDTH : DEPTH;
+    // Local x runs along -z of the wall, and local y starts at the floor.
+    const outline = new Shape();
+    outline
+      .moveTo(-wide / 2, 0)
+      .lineTo(wide / 2, 0)
+      .lineTo(wide / 2, height)
+      .lineTo(-wide / 2, height);
+    outline.closePath();
+    if (wall === side) {
+      const hole = new Path();
+      hole.moveTo(-WINDOW.to, WINDOW.bottom).lineTo(-WINDOW.from, WINDOW.bottom);
+      hole.lineTo(-WINDOW.from, WINDOW.top).lineTo(-WINDOW.to, WINDOW.top);
+      hole.closePath();
+      outline.holes.push(hole);
+    }
+    add(
+      new ShapeGeometry(outline),
+      walls[wall],
+      (m) => {
+        m.rotation.y = turn + Math.PI / 2;
+        m.position.set(x, 0, z);
+      },
+      true,
+    );
+  }
 
-  // Left wall with the window opening. Local x runs along -z.
-  const outline = new Shape();
-  outline.moveTo(-ROOM.front, 0).lineTo(-ROOM.back, 0).lineTo(-ROOM.back, height).lineTo(-ROOM.front, height);
-  outline.closePath();
-  const hole = new Path();
-  hole.moveTo(-WINDOW.to, WINDOW.bottom).lineTo(-WINDOW.from, WINDOW.bottom);
-  hole.lineTo(-WINDOW.from, WINDOW.top).lineTo(-WINDOW.to, WINDOW.top);
-  hole.closePath();
-  outline.holes.push(hole);
-  add(
-    new ShapeGeometry(outline),
-    walls.left,
-    (m) => {
-      m.rotation.y = Math.PI / 2;
-      m.position.x = ROOM.left;
-    },
-    true,
-  );
-
-  // Window: reveal, frame and glazing bars.
+  // Window: reveal, frame and glazing bars. Built for a wall at x = 0 with the room towards +x.
+  const opening = new Group();
+  opening.position.set(PLACES[side].x, 0, PLACES[side].z);
+  opening.rotation.y = PLACES[side].turn;
+  group.add(opening);
   const windowWidth = WINDOW.to - WINDOW.from;
   const windowHeight = WINDOW.top - WINDOW.bottom;
   const windowZ = (WINDOW.to + WINDOW.from) / 2;
   const windowY = (WINDOW.top + WINDOW.bottom) / 2;
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
     add(new BoxGeometry(w, h, d), trimMaterial, (m) => m.position.set(x, y, z));
+  const inOpening = (mesh: Mesh) => opening.add(mesh);
   const REVEAL = 0.22;
-  const outside = ROOM.left - REVEAL / 2;
-  box(REVEAL, 0.03, windowWidth, outside, WINDOW.top + 0.015, windowZ);
-  box(REVEAL, windowHeight, 0.03, outside, windowY, WINDOW.from - 0.015);
-  box(REVEAL, windowHeight, 0.03, outside, windowY, WINDOW.to + 0.015);
-  box(REVEAL + 0.1, 0.035, windowWidth + 0.12, outside + 0.05, WINDOW.bottom - 0.017, windowZ);
-  const glassX = ROOM.left - 0.14;
+  const outside = -REVEAL / 2;
+  inOpening(box(REVEAL, 0.03, windowWidth, outside, WINDOW.top + 0.015, windowZ));
+  inOpening(box(REVEAL, windowHeight, 0.03, outside, windowY, WINDOW.from - 0.015));
+  inOpening(box(REVEAL, windowHeight, 0.03, outside, windowY, WINDOW.to + 0.015));
+  inOpening(box(REVEAL + 0.1, 0.035, windowWidth + 0.12, outside + 0.05, WINDOW.bottom - 0.017, windowZ));
+  const glassX = -0.14;
   for (const z of [WINDOW.from + 0.03, windowZ, WINDOW.to - 0.03])
-    box(0.05, windowHeight, 0.055, glassX, windowY, z);
+    inOpening(box(0.05, windowHeight, 0.055, glassX, windowY, z));
   for (const y of [WINDOW.bottom + 0.03, WINDOW.top - 0.03])
-    box(0.05, 0.055, windowWidth, glassX, y, windowZ);
-  box(0.035, 0.03, windowWidth, glassX, WINDOW.bottom + windowHeight * 0.68, windowZ);
+    inOpening(box(0.05, 0.055, windowWidth, glassX, y, windowZ));
+  inOpening(box(0.035, 0.03, windowWidth, glassX, WINDOW.bottom + windowHeight * 0.68, windowZ));
 
   // Skirting boards.
   const SKIRTING = 0.09;
@@ -213,27 +233,35 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
   });
   const CURTAIN_HEIGHT = Math.min(2.6, height - 0.12);
   for (const z of [WINDOW.from - 0.2, WINDOW.to + 0.22]) {
-    add(curtainGeometry(0.5, CURTAIN_HEIGHT), curtainMaterial, (m) => {
+    const curtain = add(curtainGeometry(0.5, CURTAIN_HEIGHT), curtainMaterial, (m) => {
       m.rotation.y = Math.PI / 2;
-      m.position.set(ROOM.left + 0.1, CURTAIN_HEIGHT / 2 + 0.02, z);
+      m.position.set(0.1, CURTAIN_HEIGHT / 2 + 0.02, z);
     });
+    inOpening(curtain);
   }
   const rodMaterial = new MeshStandardMaterial({ color: "#2b2826", metalness: 0.8, roughness: 0.4 });
-  add(new BoxGeometry(0.022, 0.022, windowWidth + 1), rodMaterial, (m) =>
-    m.position.set(ROOM.left + 0.1, CURTAIN_HEIGHT + 0.03, windowZ),
+  const rod = add(new BoxGeometry(0.022, 0.022, windowWidth + 1), rodMaterial, (m) =>
+    m.position.set(0.1, CURTAIN_HEIGHT + 0.03, windowZ),
   );
+  inOpening(rod);
 
   // Sky right behind the window, so that it does not show around the room from outside.
   // It also feeds the ambient light probe.
   const skyMaterial = new MeshBasicMaterial();
   const sky = new Mesh(new PlaneGeometry(windowWidth, windowHeight), skyMaterial);
   sky.rotation.y = Math.PI / 2;
-  sky.position.set(ROOM.left - REVEAL, windowY, windowZ);
-  group.add(sky);
+  sky.position.set(-REVEAL, windowY, windowZ);
+  opening.add(sky);
 
+  opening.updateMatrixWorld();
   return {
     group,
+    window: {
+      position: opening.localToWorld(new Vector3(0, 0, windowZ)),
+      turn: PLACES[side].turn,
+    },
     setCastShadow: (value) => shell.forEach((mesh) => (mesh.castShadow = value)),
+    lookFrom: (camera) => (opening.visible = opening.worldToLocal(camera.clone()).x > -REVEAL),
     setSky: (color, intensity) => skyMaterial.color.copy(color).multiplyScalar(intensity),
     dispose: () => {
       group.traverse((child) => {

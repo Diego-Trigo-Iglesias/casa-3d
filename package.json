@@ -9,25 +9,20 @@
   "engines": {
     "node": ">=22.12"
   },
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "vite --port 3100 --strictPort",
-    "build": "tsc --noEmit && vite build",
+    "build": "bun check && vite build",
     "preview": "vite preview --port 3101",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "verify": "bun fmt --check && bun lint --max-warnings 0 && bun check && bun test"
   },
   "dependencies": {
     "onnxruntime-web": "^1.31.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
+    "@types/bun": "^1.5.0",
     "@types/three": "^0.188.0",
-    "prettier": "^3.10.3",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vite": "^8.4.6"
   }
 }
