@@ -1,5 +1,5 @@
 import { findPiece, kindOf } from "../data/objects";
-import type { Vec3 } from "../data/objects";
+import type { Finish, Vec3 } from "../data/objects";
 
 export const FLOORS = { wood: "Tarima", tiles: "Baldosa", carpet: "Moqueta", parquet: "Parqué" } as const;
 export type Floor = keyof typeof FLOORS;
@@ -55,6 +55,8 @@ export interface Item {
   /** The rest only applies to pieces built to measure. */
   size?: Vec3;
   colors?: string[];
+  /** Default: the first one that the piece can have. */
+  finish?: Finish;
   pattern?: Pattern;
   round?: boolean;
   /** Photo for rugs and pictures, as a data URL. */
@@ -115,7 +117,9 @@ export const swapPiece = (item: Item, id: string): Item => {
   if (!item.size || !item.colors || kindOf(id) !== kindOf(item.id)) return next;
   const fitted = item.size.map((side, axis) => Math.min(piece.max[axis]!, Math.max(piece.min[axis]!, side)));
   const size = (piece.isRound ? fitted.with(2, fitted[0]!) : fitted) as Vec3;
-  return { ...next, size, colors: piece.colors.map((usual, i) => item.colors![i] ?? usual) };
+  const colors = piece.colors.map((usual, i) => item.colors![i] ?? usual);
+  const finish = piece.finishes?.find((other) => other === item.finish);
+  return { ...next, size, colors, ...(finish && { finish }) };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -137,13 +141,14 @@ const isItem = (value: unknown): value is Item => {
   if (!piece || !isVec3(value.position) || !inRange(value.yaw, [-360, 360])) return false;
   if (!inRange(value.scale, SCALE_LIMITS)) return false;
   if (!("colors" in piece)) return value.size === undefined;
-  const { size, colors, pattern, round, image } = value;
+  const { size, colors, finish, pattern, round, image } = value;
   return (
     isVec3(size) &&
     (size as Vec3).every((side, axis) => inRange(side, [piece.min[axis]!, piece.max[axis]!])) &&
     Array.isArray(colors) &&
     colors.length === piece.colors.length &&
     colors.every(isColor) &&
+    (finish === undefined || Boolean(piece.finishes?.includes(finish as Finish))) &&
     (pattern === undefined || isKeyOf(pattern, PATTERNS)) &&
     (round === undefined || typeof round === "boolean") &&
     (image === undefined || isImage(image))

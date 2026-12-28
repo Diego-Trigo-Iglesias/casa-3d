@@ -17,11 +17,12 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BufferGeometry, Material, Texture } from "three";
-import type { Vec3 } from "../data/objects";
+import { findPiece } from "../data/objects";
+import type { CustomObject, Vec3 } from "../data/objects";
 import type { Item, Pattern } from "../design/design";
 import { builders } from "./pieces";
 import type { Workshop } from "./pieces/workshop";
-import { mapInMetres, paint, plain, threadBump, wood } from "./materials";
+import { finishes, mapInMetres, paint, plain, threadBump, wood } from "./materials";
 
 /** Draws in metres, from the top left corner of the rug. */
 const PATTERNS: Record<Pattern, (context: CanvasRenderingContext2D, width: number, depth: number) => void> = {
@@ -145,9 +146,13 @@ const build = (item: Item, builder: (workshop: Workshop) => void) => {
     parts.set(material, [...(parts.get(material) ?? []), placed]);
   };
   const glowing = new Map<Material, string>();
+  const usual = (findPiece(item.id) as CustomObject).finishes?.[0];
   builder({
     size: item.size!,
     colors: item.colors!,
+    get main() {
+      return finishes[item.finish ?? usual ?? "wood"](item.colors![0]!);
+    },
     part,
     box: (size, position, material, turn) => part(new BoxGeometry(...size), position, material, turn),
     soft: (size, position, material, radius, turn) =>

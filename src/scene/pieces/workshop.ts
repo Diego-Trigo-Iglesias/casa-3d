@@ -7,6 +7,8 @@ import type { BufferGeometry, Material } from "three";
 export interface Workshop {
   size: Vec3;
   colors: string[];
+  /** Material of the main part: the finish that the piece has, with its first colour. */
+  main: Material;
   box: (size: Vec3, position: Vec3, material: Material, turn?: Vec3) => void;
   /** Box with round edges. */
   soft: (size: Vec3, position: Vec3, material: Material, radius: number, turn?: Vec3) => void;

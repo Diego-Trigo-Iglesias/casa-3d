@@ -24,6 +24,7 @@ import type { Vec3 } from "../data/objects";
 import { sizeOf } from "../design/design";
 import type { Design, Item, RoomSpec } from "../design/design";
 import { BACK, canHold, roomBounds } from "../design/placement";
+import { createBounce } from "./bounce";
 import { fitDistance, halton, viewDirection } from "./framing";
 import { createLighting, SAMPLE_CYCLE } from "./lighting";
 import type { Lamp, Lighting, TimeOfDay } from "./lighting";
@@ -46,8 +47,8 @@ const PLAN_FOV = 10;
 export type View = "explore" | "orbit" | "plan";
 
 /** Whatever changes the geometry of a piece, not just where it is. */
-const shapeOf = ({ id, size, colors, pattern, round, image }: Item) =>
-  JSON.stringify([id, size, colors, pattern, round, image]);
+const shapeOf = ({ id, size, colors, finish, pattern, round, image }: Item) =>
+  JSON.stringify([id, size, colors, finish, pattern, round, image]);
 
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -82,6 +83,7 @@ export class Stage {
     new EdgesGeometry(new BoxGeometry(1, 1, 1)),
     new LineBasicMaterial({ color: new Color("#ffb35c").multiplyScalar(3) }),
   );
+  private bounce: ReturnType<typeof createBounce>;
   private probe: WebGLRenderTarget | null = null;
   private probeGenerator: PMREMGenerator;
   private probeTimer = 0;
@@ -133,6 +135,7 @@ export class Stage {
     // There is always an environment, so that shaders are not compiled first without it and then with it.
     this.probe = this.probeGenerator.fromScene(new Scene());
     this.scene.environment = this.probe.texture;
+    this.bounce = createBounce(this.renderer, this.scene);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = !this.reducedMotion.matches;
@@ -395,15 +398,12 @@ export class Stage {
     this.outline.visible = false;
     for (const { root } of this.models.values()) this.setGlow(root);
     this.lighting.preview();
-    // The second pass already includes the light bounced in the first one.
-    for (let bounce = 0; bounce < 2; bounce++) {
-      const next = this.probeGenerator.fromScene(this.scene, 0, 0.1, 30, { position: centre });
-      this.probe?.dispose();
-      this.probe = next;
-      this.scene.environment = next.texture;
-      this.scene.environmentIntensity = 1;
-      this.lighting.preview();
-    }
+    this.bounce.update(this.design.room);
+    // The reflections already include the light that bounces.
+    const next = this.probeGenerator.fromScene(this.scene, 0, 0.1, 30, { position: centre });
+    this.probe?.dispose();
+    this.probe = next;
+    this.scene.environment = next.texture;
     this.refreshPieces();
   }
 
@@ -552,7 +552,7 @@ export class Stage {
     if (this.samples < 0) {
       this.lighting.preview();
       this.keepCameraInside();
-      this.scene.environmentIntensity = this.lighting.probe.moving;
+      this.bounce.intensity = this.lighting.bounce.moving;
       this.refiner.draw(this.scene, this.camera);
       if (previous === "preview") {
         const { previewScale } = this.refiner;
@@ -577,7 +577,7 @@ export class Stage {
   private refine() {
     const { camera } = this;
     const index = this.samples++;
-    this.scene.environmentIntensity = this.lighting.probe.refining;
+    this.bounce.intensity = this.lighting.bounce.refining;
     this.lighting.sample(index);
 
     const position = camera.position.clone();

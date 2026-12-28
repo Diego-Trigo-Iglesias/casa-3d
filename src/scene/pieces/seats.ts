@@ -1,7 +1,7 @@
 import { CylinderGeometry, DoubleSide, TorusGeometry } from "three";
 import { SEAT_HEIGHT } from "../../photo/suggest";
-import { cloth, plain, wood } from "../materials";
-import { buttoned, disc, shell, tub } from "../shapes";
+import { plain, wood } from "../materials";
+import { buttoned, cushion, disc, shell, tub } from "../shapes";
 import { SIDES, METAL, legs, LEAN, splayedLegs } from "./workshop";
 import type { Builder } from "./workshop";
 import type { Vec3 } from "../../data/objects";
@@ -10,11 +10,10 @@ import type { Vec3 } from "../../data/objects";
 const sofa =
   (chaise: -1 | 0 | 1 = 0): Builder =>
   (workshop) => {
-    const { size, colors, box, soft } = workshop;
+    const { size, colors, main: fabric, box, soft, part } = workshop;
     const [width, height, full] = size;
     const depth = chaise ? Math.min(0.95, full * 0.62) : full;
     const rear = -full / 2;
-    const fabric = cloth(colors[0]!);
     const arm = Math.min(0.2, width * 0.16);
     const back = 0.2;
     const inner = width - arm * 2;
@@ -43,21 +42,23 @@ const sofa =
       const x = (i + 0.5) * seat - inner / 2;
       const isLong = chaise !== 0 && i === (chaise > 0 ? seats - 1 : 0);
       const long = (isLong ? full : depth) - back - 0.02;
-      soft([seat - 0.008, 0.16, long], [x, SEAT_HEIGHT - 0.08, rear + back + 0.03 + long / 2], fabric, 0.05);
+      part(
+        cushion([seat - 0.008, 0.16, long], 0.045),
+        [x, SEAT_HEIGHT - 0.08, rear + back + 0.03 + long / 2],
+        fabric,
+      );
       const tall = height - SEAT_HEIGHT + 0.02;
-      soft(
-        [seat - 0.012, tall, 0.17],
+      part(
+        cushion([seat - 0.012, 0.17, tall], 0.05).rotateX(Math.PI / 2),
         [x, SEAT_HEIGHT + tall / 2, rear + back + 0.05],
         fabric,
-        0.07,
         [-0.14, 0, 0],
       );
     }
   };
 
 /** Chester sofa: arms as high as the back, both buttoned and rolled outwards. */
-const chester: Builder = ({ size: [width, height, depth], colors, soft, part }) => {
-  const leather = plain(colors[0]!, 0.42);
+const chester: Builder = ({ size: [width, height, depth], colors, main: leather, soft, part }) => {
   const feet = wood(colors[1]!);
   const radius = Math.min(0.13, width * 0.08);
   const foot = 0.1;
@@ -100,17 +101,15 @@ const chester: Builder = ({ size: [width, height, depth], colors, soft, part }) 
   const seats = Math.max(1, Math.round(inner / 0.62));
   const long = depth - radius * 2 - 0.02;
   for (let i = 0; i < seats; i++)
-    soft(
-      [inner / seats - 0.006, 0.15, long],
+    part(
+      cushion([inner / seats - 0.006, 0.15, long], 0.045),
       [((i + 0.5) / seats - 0.5) * inner, SEAT_HEIGHT - 0.075, depth / 2 - long / 2],
       leather,
-      0.05,
     );
 };
 
 /** Round armchair on a column. */
-const swivelArmchair: Builder = ({ size: [width, height, depth], colors, part }) => {
-  const fabric = cloth(colors[0]!);
+const swivelArmchair: Builder = ({ size: [width, height, depth], colors, main: fabric, part }) => {
   const metal = plain(colors[1]!, 0.3, 0.8);
   const base = 0.2;
   const thickness = Math.min(width, depth) * 0.14;
@@ -124,9 +123,8 @@ const swivelArmchair: Builder = ({ size: [width, height, depth], colors, part })
   part(disc(wide, 0.17, deep, 0.06), [0, SEAT_HEIGHT - 0.17, thickness * 0.4], fabric);
 };
 
-const chair: Builder = ({ size: [width, height, depth], colors, box, soft }) => {
+const chair: Builder = ({ size: [width, height, depth], colors, main: fabric, box, soft }) => {
   const frame = wood(colors[1]!);
-  const fabric = cloth(colors[0]!);
   const seat = 0.46;
   const leg = 0.035;
   for (const x of SIDES) {
@@ -145,8 +143,7 @@ const chair: Builder = ({ size: [width, height, depth], colors, box, soft }) => 
 };
 
 /** Desk chair with five wheels. */
-const officeChair: Builder = ({ size: [width, height, depth], colors, box, soft, part }) => {
-  const fabric = cloth(colors[0]!);
+const officeChair: Builder = ({ size: [width, height, depth], colors, main: fabric, box, soft, part }) => {
   const frame = plain(colors[1]!, 0.45);
   const seat = 0.48;
   const reach = Math.min(width, depth) / 2 - 0.03;
@@ -185,12 +182,12 @@ const officeChair: Builder = ({ size: [width, height, depth], colors, box, soft,
 };
 
 const barStool: Builder = (workshop) => {
-  const { size, colors, part } = workshop;
+  const { size, colors, main, part } = workshop;
   const [width, height, depth] = size;
   const frame = wood(colors[1]!);
   const spread = 0.82;
   splayedLegs(workshop, height - 0.05, 0.036, spread, frame);
-  part(disc(width, 0.06, depth, 0.025), [0, height - 0.06, 0], cloth(colors[0]!));
+  part(disc(width, 0.06, depth, 0.025), [0, height - 0.06, 0], main);
   const step = height * 0.32;
   // It joins the legs, which are closer together the higher up.
   const reach = Math.SQRT2 * ((width * spread) / 2 - 0.018 - step * Math.tan(LEAN));
@@ -201,7 +198,7 @@ const barStool: Builder = (workshop) => {
 const pouf: Builder = (workshop) => {
   const [width, height, depth] = workshop.size;
   legs(workshop, 0.08, 0.04, wood(workshop.colors[1]!));
-  workshop.soft([width, height - 0.07, depth], [0, height / 2 + 0.035, 0], cloth(workshop.colors[0]!), 0.06);
+  workshop.soft([width, height - 0.07, depth], [0, height / 2 + 0.035, 0], workshop.main, 0.06);
 };
 
 /** High armchair with sides at the height of the head. */
@@ -209,9 +206,9 @@ const wingChair: Builder = (workshop) => {
   const {
     size: [width, height, depth],
     colors,
+    main: fabric,
     soft,
   } = workshop;
-  const fabric = cloth(colors[0]!);
   legs(workshop, 0.2, 0.045, wood(colors[1]!));
   const arm = 0.62;
   const rear = -depth / 2;
@@ -269,13 +266,13 @@ const shellChair: Builder = (workshop) => {
 };
 
 const bench: Builder = (workshop) => {
-  const { size, colors, box, soft } = workshop;
+  const { size, colors, main, box, soft } = workshop;
   const [width, height, depth] = size;
   const frame = wood(colors[1]!);
   const pad = 0.06;
   legs(workshop, height - pad - 0.03, 0.05, frame);
   box([width, 0.035, depth], [0, height - pad - 0.0175, 0], frame);
-  soft([width - 0.01, pad, depth - 0.01], [0, height - pad / 2, 0], cloth(colors[0]!), 0.025);
+  soft([width - 0.01, pad, depth - 0.01], [0, height - pad / 2, 0], main, 0.025);
 };
 
 export const seats: Record<string, Builder> = {

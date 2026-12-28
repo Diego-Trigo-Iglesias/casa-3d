@@ -1,5 +1,5 @@
-import { catalog, CATEGORIES, customObjects, findPiece, nameOf, objects } from "../data/objects";
-import type { Category, Vec3 } from "../data/objects";
+import { catalog, CATEGORIES, customObjects, findPiece, FINISHES, nameOf, objects } from "../data/objects";
+import type { Category, Finish, Vec3 } from "../data/objects";
 import {
   createItem,
   COVERINGS,
@@ -153,6 +153,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       scale: !isCustom,
       size: isCustom,
       colors: isCustom && piece.colorNames.length > 0,
+      finish: isCustom && piece.finishes !== undefined,
       pattern: item.id === "rug",
       image: item.id === "rug" || item.id === "picture",
     };
@@ -182,6 +183,13 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       input.value = item.colors![index]!;
       input.parentElement!.querySelector("span")!.textContent = name;
     });
+    if (piece.finishes) {
+      fillSelect(
+        field<HTMLSelectElement>(pieceForm, "finish"),
+        piece.finishes.map((finish) => [finish, FINISHES[finish]]),
+      );
+      field(pieceForm, "finish").value = item.finish ?? piece.finishes[0]!;
+    }
     field(pieceForm, "pattern").value = item.pattern ?? "plain";
     field(pieceForm, "round").checked = Boolean(item.round);
   };
@@ -296,6 +304,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     if (name === "id") {
       return commit(updateItem(design(), swapPiece(item, value)));
     }
+    if (name === "finish") return change({ finish: value as Finish });
     if (name === "pattern") return change({ pattern: value as Pattern });
     if (name === "round") return change({ round: input.checked });
     if (name === "image") return void setPhoto(input);
