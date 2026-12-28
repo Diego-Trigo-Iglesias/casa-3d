@@ -1,26 +1,28 @@
-import type { Floor } from "../design/design";
+import { WALLS } from "../design/design";
+import type { Covering, Floor, RoomSpec, Wall } from "../design/design";
 import type { Quad } from "./geometry";
+import { isGround, isWall } from "./segments";
+import type { Scene } from "./segments";
 import type { Detection } from "./suggest";
 
 type Box = Detection["box"];
 
-/** Side of the square image that the detector expects. */
-export const DETECTOR_SIZE = 640;
+/** Longest side of the photo that the detector receives. */
+const DETECTOR_SIZE = 640;
+/** Both sides have to be a multiple of this. */
+const DETECTOR_STEP = 16;
 
-export interface Region {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export const toDetector = (photo: HTMLCanvasElement, { x, y, width, height }: Region) => {
+export const toDetector = (photo: HTMLCanvasElement) => {
+  const scale = DETECTOR_SIZE / Math.max(photo.width, photo.height);
+  const [width, height] = [photo.width, photo.height].map(
+    (side) => Math.max(1, Math.round((side * scale) / DETECTOR_STEP)) * DETECTOR_STEP,
+  ) as [number, number];
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = DETECTOR_SIZE;
+  [canvas.width, canvas.height] = [width, height];
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   context.imageSmoothingQuality = "high";
-  context.drawImage(photo, x, y, width, height, 0, 0, DETECTOR_SIZE, DETECTOR_SIZE);
-  return context.getImageData(0, 0, DETECTOR_SIZE, DETECTOR_SIZE).data;
+  context.drawImage(photo, 0, 0, width, height);
+  return { pixels: context.getImageData(0, 0, width, height).data, width, height };
 };
 
 /** Opens an image file, upright and no larger than `limit` pixels. Throws if it is not an image. */
@@ -40,6 +42,13 @@ export const openImage = async (file: File, limit: number) => {
 };
 
 export const toPhoto = (canvas: HTMLCanvasElement) => canvas.toDataURL("image/jpeg", 0.85);
+
+export const encode = (image: ImageData) => {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [image.width, image.height];
+  canvas.getContext("2d")!.putImageData(image, 0, 0);
+  return toPhoto(canvas);
+};
 
 /** `limit`: longest side of the result, in pixels. */
 export const crop = (source: HTMLCanvasElement, { xmin, ymin, xmax, ymax }: Box, limit = Infinity) => {
@@ -69,9 +78,9 @@ export const balance = (image: ImageData) => {
       brighter += histogram[level]!;
     return Math.min(MAX_GAIN, 255 / level);
   });
-  // Only half of the tint: a warm wall under a warm lamp must not turn blue.
+  // Only a part of the tint: walls are often painted in a warm colour.
   const mean = gains.reduce((sum, gain) => sum + gain, 0) / 3;
-  gains.forEach((gain, channel) => (gains[channel] = (gain + mean) / 2));
+  gains.forEach((gain, channel) => (gains[channel] = (gain + mean * 2) / 3));
   const result = new ImageData(width, height);
   // Values above 255 are clamped by the array itself.
   for (let i = 0; i < data.length; i++) result.data[i] = i % 4 === 3 ? 255 : data[i]! * gains[i % 4]!;
@@ -84,8 +93,12 @@ const isInside = (quad: Quad, x: number, y: number) =>
     return (next[0] - point[0]) * (y - point[1]) - (next[1] - point[1]) * (x - point[0]) >= 0;
   });
 
-/** Median colour of the pixels that pass the filter: a few odd ones do not change it. */
-const medianColor = ({ data, width, height }: ImageData, filter: (x: number, y: number) => boolean) => {
+/** Median colour of the pixels that pass the filter: a few odd ones do not change it. `share`: 0.5 for the median. */
+const medianColor = (
+  { data, width, height }: ImageData,
+  filter: (x: number, y: number) => boolean,
+  share = 0.5,
+) => {
   const channels: number[][] = [[], [], []];
   const step = Math.max(1, Math.round(Math.sqrt((width * height) / 20_000)));
   for (let y = 0; y < height; y += step) {
@@ -94,8 +107,10 @@ const medianColor = ({ data, width, height }: ImageData, filter: (x: number, y: 
     }
   }
   if (channels[0]!.length < 20) return null;
-  return channels.map((values) => values.sort((a, b) => a - b)[values.length >> 1]!);
+  return channels.map((values) => values.sort((a, b) => a - b)[Math.floor(values.length * share)]!);
 };
+/** The lights that shine on leather or varnish are not its colour, so things are read a little darker. */
+const WITHOUT_SHINE = 0.4;
 const toHex = (color: number[]) => `#${color.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 
 export const colorOf = (
@@ -106,6 +121,7 @@ export const colorOf = (
   const color = medianColor(
     image,
     (x, y) => x >= xmin && x <= xmax && y >= ymin && y <= ymax && isWanted(x, y),
+    WITHOUT_SHINE,
   );
   return color && toHex(color);
 };
@@ -155,40 +171,69 @@ export const findSubject = (image: ImageData): Subject | null => {
   return xmax > xmin && ymax > ymin ? { box: { xmin, xmax, ymin, ymax }, has } : null;
 };
 
-/** Colours of the walls and kind of floor, leaving out what is in front of them. */
+const COVERED: Record<string, Covering> = {
+  "Brick wall": "brick",
+  "Stone wall": "stone",
+  "Wood wall": "wood",
+};
+
+/** Colours and finish of the walls and the floor. `isFloor`: whether a point is on the floor, by its place. */
 export const readLook = (
   image: ImageData,
   quad: Quad,
-  boxes: Box[],
   isFloor: (x: number, y: number) => boolean,
-) => {
-  const isClear = (x: number, y: number) =>
-    !boxes.some(({ xmin, ymin, xmax, ymax }) => x >= xmin && x <= xmax && y >= ymin && y <= ymax);
+  scene: Scene | null,
+): Pick<RoomSpec, "walls" | "coverings" | "floor" | "ground"> => {
   const [topLeft, topRight, bottomRight, bottomLeft] = quad;
-  const back = medianColor(image, (x, y) => isInside(quad, x, y) && isClear(x, y));
-  const leftEdge = Math.min(topLeft[0], bottomLeft[0]);
-  const rightEdge = Math.max(topRight[0], bottomRight[0]);
-  const left = medianColor(
-    image,
-    (x, y) => x < leftEdge && y > topLeft[1] && y < bottomLeft[1] && isClear(x, y),
-  );
-  const right = medianColor(
-    image,
-    (x, y) => x > rightEdge && y > topRight[1] && y < bottomRight[1] && isClear(x, y),
-  );
-  const ground = medianColor(image, (x, y) => isClear(x, y) && isFloor(x, y));
+  const [leftEdge, rightEdge] = [Math.min(topLeft[0], bottomLeft[0]), Math.max(topRight[0], bottomRight[0])];
+  const zones = {
+    back: (x: number, y: number) => isInside(quad, x, y),
+    left: (x: number, y: number) => x < leftEdge && y > topLeft[1] && y < bottomLeft[1],
+    right: (x: number, y: number) => x > rightEdge && y > topRight[1] && y < bottomRight[1],
+  };
+  /** Colour of a zone and most common finish, only where the scene shows the surface. */
+  const read = (isZone: (x: number, y: number) => boolean, isSurface: (label: string) => boolean) => {
+    const counts = new Map<string, number>();
+    const color = medianColor(image, (x, y) => {
+      if (!isZone(x, y)) return false;
+      if (!scene) return true;
+      const label = scene.labelAt(x, y);
+      if (!label || !isSurface(label)) return false;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+      return true;
+    });
+    const [most] = [...counts].sort((a, b) => b[1] - a[1]);
+    return { color, label: most?.[0] };
+  };
 
+  const [back, left, right] = [zones.back, zones.left, zones.right].map((zone) => read(zone, isWall)) as [
+    ReturnType<typeof read>,
+    ReturnType<typeof read>,
+    ReturnType<typeof read>,
+  ];
   // A wall that is not seen takes the colour of the one opposite, or of the back one.
-  const known = back ?? left ?? right ?? [239, 233, 223];
-  const side = left ?? right ?? known;
+  const known = back.color ?? left.color ?? right.color ?? [239, 233, 223];
+  const side = left.color ?? right.color ?? known;
   const walls = {
     back: toHex(known),
     left: toHex(side),
-    right: toHex(right ?? side),
+    right: toHex(right.color ?? side),
     front: toHex(side),
   };
+  const seen: Partial<Record<Wall, string>> = { back: back.label, left: left.label, right: right.label };
+  const coverings = Object.fromEntries(
+    WALLS.flatMap((wall) => {
+      const covering = COVERED[seen[wall] ?? ""];
+      return covering ? [[wall, covering]] : [];
+    }),
+  );
+
+  // Where the scene shows the floor there is no need to work out its place.
+  const { color: ground, label } = scene ? read(() => true, isGround) : read(isFloor, isGround);
   const [max, min] = ground ? [Math.max(...ground), Math.min(...ground)] : [1, 0];
   // Wood is always warm: what has hardly any colour is probably tiled.
-  const floor: Floor = (max - min) / Math.max(1, max) < 0.16 ? "tiles" : "wood";
-  return { walls, floor, ground: ground ? toHex(ground) : "#c4a27c" };
+  const isGrey = (max - min) / Math.max(1, max) < 0.16;
+  const kinds: Record<string, Floor> = { "Wood floor": "wood", "Carpet floor": "carpet", Floor: "tiles" };
+  const floor = kinds[label ?? ""] ?? (isGrey ? "tiles" : "wood");
+  return { walls, coverings, floor, ground: ground ? toHex(ground) : "#c4a27c" };
 };

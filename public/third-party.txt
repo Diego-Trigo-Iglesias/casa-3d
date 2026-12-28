@@ -1,6 +1,6 @@
 Casa 3D - material de terceros / third-party material
 
-Detector (public/detector/furniture.onnx): D-FINE, Apache 2.0. See detector/LICENSE.txt.
+Detector (public/detector/room.onnx): EoMT, MIT, based on DINOv2, Apache 2.0. See detector/LICENSE.txt.
 Example room (public/models, public/textures, and their thumbnails): Poly Haven, CC0 1.0. Authors are listed in the README.
 
 The site includes these packages:

@@ -55,6 +55,8 @@ export interface PhotoView {
   camera: Vec3;
   /** Direction seen through a pixel. */
   ray: (point: Point) => Vec3;
+  /** Where a point of the room is in the photo, or null when it is behind the camera. */
+  toPhoto: (place: Vec3) => Point | null;
 }
 
 /**
@@ -116,6 +118,13 @@ export const solveView = (
     ray: ([x, y]) => {
       const direction = toCamera([x, y, 1]);
       return [dot(direction, horizontal), -dot(direction, vertical), -dot(direction, inwards)];
+    },
+    toPhoto: (place) => {
+      const [right, up, back] = place.map((value, i) => value - camera[i]!) as [number, number, number];
+      const [x, y, z] = [0, 1, 2].map(
+        (i) => right * horizontal[i]! - up * vertical[i]! - back * inwards[i]!,
+      ) as [number, number, number];
+      return z > 0.05 ? [(x / z) * focal + image.width / 2, (y / z) * focal + image.height / 2] : null;
     },
   };
 };

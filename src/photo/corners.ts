@@ -1,9 +1,9 @@
 import { FOCAL, levelQuad } from "./geometry";
 import type { Point, Quad } from "./geometry";
-import { CEILINGS } from "./suggest";
-import type { Detection, Eye } from "./suggest";
-
-type Box = Detection["box"];
+import { isGround, isSurface, isWall } from "./segments";
+import type { Scene } from "./segments";
+import { bottom, CEILINGS, contains } from "./suggest";
+import type { Eye } from "./suggest";
 
 /** Width at which the edges are looked for: enough for a wall, and few enough pixels to be immediate. */
 const WIDTH = 160;
@@ -21,10 +21,6 @@ const USUAL_RISE = [1.25, 3.7] as const;
 /** Share of the outline that must follow an edge to trust the result. */
 const ENOUGH = 0.4;
 const ENOUGH_CORNER = 0.6;
-
-/** Whether something takes up so much of the photo that it may be the wall itself. */
-export const isWallSized = (box: Box, { width, height }: { width: number; height: number }) =>
-  (box.xmax - box.xmin) * (box.ymax - box.ymin) > width * height * 0.3;
 
 /** Reduces the photo by averaging, which also removes noise and textures. */
 const reduce = ({ data, width, height }: ImageData) => {
@@ -61,24 +57,91 @@ type Outline = [
   farY: number,
 ];
 
-/** Edges of a photo and how well a line follows them. What is inside the boxes hides the wall and does not count. */
-const readEdges = (image: ImageData, boxes: Box[]) => {
-  const { pixels, columns, rows, scale } = reduce(image);
-  const hidden = new Uint8Array(columns * rows);
-  for (const { xmin, ymin, xmax, ymax } of boxes.filter((box) => !isWallSized(box, image))) {
-    for (let y = Math.max(0, Math.floor(ymin * scale)); y < Math.min(rows, ymax * scale); y++)
-      hidden.fill(
-        1,
-        y * columns + Math.max(0, Math.floor(xmin * scale)),
-        y * columns + Math.min(columns, Math.ceil(xmax * scale)),
-      );
+/** Furniture that stands on the floor: the wall ends a little above the feet of the furthest. */
+const ON_THE_FLOOR = /Couch|Bed|Cabinet|Shelf|Table|Chair|Refrigerator|Oven|Toilet/;
+
+type Size = { width: number; height: number };
+const COLUMNS = 100;
+
+/** Heights in the photo at which a wall meets the floor, from the highest one down. */
+const readFloorLine = ({ width, height }: Size, { labelAt }: Scene) => {
+  const step = height / 200;
+  const ends: number[] = [];
+  for (let i = 0; i < COLUMNS; i++) {
+    const x = ((i + 0.5) / COLUMNS) * width;
+    let last = "";
+    for (let y = step / 2; y < height; y += step) {
+      const surface = surfaceOf(labelAt(x, y));
+      if (last === "wall" && surface === "ground") ends.push(y);
+      last = surface;
+    }
   }
+  return ends.sort((a, b) => a - b);
+};
+
+/** Where the back wall probably ends, in pixels: where the floor starts or, if it is not seen, by the furniture. */
+export const findFoot = (photo: Size, scene: Scene): number | undefined => {
+  const { height } = photo;
+  const line = readFloorLine(photo, scene);
+  // Along the side walls the floor starts lower.
+  if (line.length > COLUMNS * 0.08) return line[Math.floor(line.length * 0.2)];
+
+  const standing = scene.detections.filter(({ label }) => ON_THE_FLOOR.test(label));
+  const feet = standing
+    // The feet hidden behind something closer are not where the box ends.
+    .filter(
+      ({ box }) =>
+        !standing.some(
+          ({ box: other }) => other.ymax > box.ymax + height * 0.03 && contains(other, bottom(box)),
+        ),
+    )
+    .map(({ box }) => box.ymax)
+    // Higher than this it hangs on the wall.
+    .filter((y) => y > height * 0.58);
+  return feet.length ? Math.min(height * 0.85, Math.min(...feet) - height * 0.03) : undefined;
+};
+
+/** Whether a wall seen from the front goes on above the photo, so that the ceiling is not seen. */
+export const isCutAbove = (photo: Size, scene: Scene) => {
+  const top = Array.from({ length: COLUMNS }, (_, i) =>
+    surfaceOf(scene.labelAt(((i + 0.5) / COLUMNS) * photo.width, 0)),
+  );
+  const isCut =
+    !top.includes("ceiling") && top.filter((surface) => surface === "wall").length > COLUMNS * 0.4;
+  if (!isCut) return false;
+  // In a corner the floor starts at very different heights.
+  const line = readFloorLine(photo, scene);
+  const at = (share: number) => line[Math.floor(line.length * share)] ?? 0;
+  return at(0.9) - at(0.1) < photo.height * 0.08;
+};
+
+const surfaceOf = (label: string | undefined) => {
+  if (label === undefined || !isSurface(label)) return "";
+  return isWall(label) ? "wall" : isGround(label) ? "ground" : "ceiling";
+};
+
+/** Edges of a photo and how well a line follows them. What is in front of the walls hides them and does not count. */
+const readEdges = (image: ImageData, scene?: Scene | null) => {
+  const { pixels, columns, rows, scale } = reduce(image);
+  const labels = Array.from({ length: columns * rows }, (_, i) =>
+    scene?.labelAt(((i % columns) + 0.5) / scale, (Math.floor(i / columns) + 0.5) / scale),
+  );
+  const hidden = labels.map((label) => label !== undefined && !isSurface(label));
+  const surfaces = labels.map(surfaceOf);
 
   /** Change of colour across each pixel, from 0 to 1, for edges in each direction. */
   const edges = (dx: number, dy: number) => {
     const strength = new Float32Array(columns * rows);
     for (let y = dy * 2; y < rows - dy * 2; y++) {
       for (let x = dx * 2; x < columns - dx * 2; x++) {
+        const [before, after] = [(y - dy) * columns + x - dx, (y + dy) * columns + x + dx].map(
+          (at) => surfaces[at],
+        );
+        // Between two surfaces there is always an edge, and within the floor or the ceiling there is none.
+        if (before && after && (before !== after || before !== "wall")) {
+          strength[y * columns + x] = before === after ? 0 : 1;
+          continue;
+        }
         let change = 0;
         for (let i = 0; i < 3; i++)
           change += Math.abs(
@@ -127,17 +190,16 @@ const readEdges = (image: ImageData, boxes: Box[]) => {
 
 /**
  * Looks for the back wall as the outline with the most change of colour along its four sides and
- * along the seams that leave its corners. Null when no outline is clear enough. What is inside the
- * boxes does not count. `foot`: height at which the wall probably ends. `eye`: from where the photo was
+ * along the seams that leave its corners. Null when no outline is clear enough. `foot`: height at which the wall probably ends. `eye`: from where the photo was
  * taken, if it is known.
  */
 export const findWall = (
   image: ImageData,
-  boxes: Box[] = [],
+  scene?: Scene | null,
   foot?: number,
   eye?: Eye | null,
 ): Quad | null => {
-  const { columns, rows, scale, upright, level, follow, followSeam, followPast } = readEdges(image, boxes);
+  const { columns, rows, scale, upright, level, follow, followSeam, followPast } = readEdges(image, scene);
   const toQuad = ([left, right, topLeft, topRight, bottomRight, bottomLeft]: Outline): Quad => [
     [left, topLeft],
     [right, topRight],
@@ -253,8 +315,8 @@ const CENTRED = 0.3;
  * of the camera decides at once how the four seams that leave the corner run. Returns the wall that is seen
  * best, up to the edge of the photo.
  */
-export const findCorner = (image: ImageData, boxes: Box[] = [], eye?: Eye | null): Quad | null => {
-  const { columns, rows, scale, upright, follow, followSeam, followPast } = readEdges(image, boxes);
+export const findCorner = (image: ImageData, scene?: Scene | null, eye?: Eye | null): Quad | null => {
+  const { columns, rows, scale, upright, follow, followSeam, followPast } = readEdges(image, scene);
   const focal = Math.max(columns, rows) * FOCAL;
   const middle = eye ? eye.horizon * scale : rows / 2;
   /** Points of the horizon towards which the right and the left wall run away. */
