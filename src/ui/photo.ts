@@ -317,7 +317,8 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
   cornerButton.addEventListener("click", toggleCorner);
   get("photo-all").addEventListener("click", toggleAll);
   get("photo-cancel").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", stop);
+  // The notice can arrive late, with the next photo already open.
+  dialog.addEventListener("close", () => dialog.open || stop());
 
   return open;
 };

@@ -114,6 +114,8 @@ export const createItemAssistant = (done: (article: Article) => void) => {
   });
   get("item-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
+    // The notice can arrive late, with the next photo already open.
+    if (dialog.open) return;
     search.stop();
     photo = null;
   });

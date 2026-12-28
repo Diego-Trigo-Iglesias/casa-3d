@@ -12,6 +12,8 @@
     <meta name="theme-color" content="#1d1a17" />
     <link rel="canonical" href="https://diego-trigo-iglesias.github.io/casa-3d/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="es_ES" />
     <meta property="og:title" content="Casa 3D - Decora tu habitación en 3D" />
@@ -29,7 +31,7 @@
     <header class="top">
       <h1>Casa 3D</h1>
       <div class="top-actions">
-        <button type="button" id="open-start" class="button">Nueva</button>
+        <button type="button" id="open-start" class="button">Inicio</button>
         <button type="button" id="decorate" class="button">Decorar</button>
         <button type="button" id="time" class="button" aria-pressed="false">Noche</button>
         <a
@@ -195,10 +197,20 @@
         </form>
 
         <div class="tab" data-tab="save" hidden>
-          <p class="hint">La habitación se guarda sola en este navegador.</p>
+          <label class="field">
+            Nombre <input type="text" id="room-name" maxlength="60" autocomplete="off" />
+          </label>
+          <p class="hint">Los cambios se guardan solos en este navegador.</p>
+          <p class="hint" id="storage-warning" hidden>
+            Este navegador puede borrarlos si pasas días sin entrar. Instala la página o descarga una copia.
+          </p>
           <button type="button" id="snapshot" class="button primary">Descargar imagen</button>
-          <button type="button" id="export" class="button">Exportar proyecto</button>
-          <p class="hint">Con el proyecto exportado puedes seguir en otro equipo: ábrelo desde «Nueva».</p>
+          <button type="button" id="export" class="button">Descargar esta habitación</button>
+          <button type="button" id="export-all" class="button">Copia de todo</button>
+          <p class="hint">
+            Con estos archivos puedes seguir en otro equipo. Ábrelos desde «Inicio». La copia lleva todas tus
+            habitaciones y artículos.
+          </p>
         </div>
       </section>
 
@@ -215,8 +227,12 @@
         <button type="button" id="start-empty" class="button">Empezar vacía</button>
         <button type="button" id="start-salon" class="button">Salón de ejemplo</button>
       </div>
+      <section id="rooms" aria-labelledby="rooms-title" hidden>
+        <h3 id="rooms-title">Mis habitaciones</h3>
+        <ul id="rooms-list"></ul>
+      </section>
       <label class="button">
-        Abrir un proyecto
+        Abrir un archivo
         <input type="file" id="project-file" accept="application/json,.json" class="visually-hidden" />
       </label>
       <p class="hint">
@@ -225,9 +241,6 @@
       <p class="hint">
         © 2026 Diego Trigo Iglesias. Todos los derechos reservados.
         <a href="third-party.txt" target="_blank" rel="noopener">Material de terceros</a>
-      </p>
-      <p class="hint" id="start-warning" hidden>
-        Sustituye a la habitación actual. Expórtala antes si quieres conservarla.
       </p>
       <p class="error" id="start-error" role="alert"></p>
       <form method="dialog"><button class="button quiet" id="start-close">Cerrar</button></form>

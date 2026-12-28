@@ -575,6 +575,44 @@ dialog p {
   line-height: 1.5;
 }
 
+#rooms,
+#rooms-list {
+  display: grid;
+  gap: 8px;
+}
+
+#rooms-list {
+  max-height: 30dvh;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+#rooms-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+}
+
+#rooms-list .button:first-child {
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+#rooms-list [aria-current="true"] {
+  border-color: var(--accent);
+}
+
+#rooms-list small {
+  flex: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+
 dialog form .button:only-child {
   width: 100%;
 }
