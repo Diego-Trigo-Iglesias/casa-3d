@@ -30,7 +30,7 @@
       <h1>Casa 3D</h1>
       <div class="top-actions">
         <button type="button" id="open-start" class="button">Nueva</button>
-        <button type="button" id="decorate" class="button" aria-pressed="false">Decorar</button>
+        <button type="button" id="decorate" class="button">Decorar</button>
         <button type="button" id="time" class="button" aria-pressed="false">Noche</button>
         <a
           class="button source"
@@ -86,6 +86,7 @@
           <label><input type="radio" name="tab" value="add" checked /><span>Añadir</span></label>
           <label><input type="radio" name="tab" value="piece" /><span>Pieza</span></label>
           <label><input type="radio" name="tab" value="room" /><span>Habitación</span></label>
+          <label><input type="radio" name="tab" value="save" /><span>Guardar</span></label>
         </fieldset>
 
         <div class="tab" data-tab="add" id="catalog">
@@ -191,10 +192,14 @@
             >Ventana
             <select name="window"></select
           ></label>
-          <button type="button" id="snapshot" class="button">Descargar imagen</button>
-          <button type="button" id="export" class="button">Exportar proyecto</button>
-          <p class="hint">La habitación se guarda sola en este navegador.</p>
         </form>
+
+        <div class="tab" data-tab="save" hidden>
+          <p class="hint">La habitación se guarda sola en este navegador.</p>
+          <button type="button" id="snapshot" class="button primary">Descargar imagen</button>
+          <button type="button" id="export" class="button">Exportar proyecto</button>
+          <p class="hint">Con el proyecto exportado puedes seguir en otro equipo: ábrelo desde «Nueva».</p>
+        </div>
       </section>
 
       <nav class="objects" aria-label="Objetos de la habitación"><ul id="objects"></ul></nav>
@@ -214,7 +219,9 @@
         Abrir un proyecto
         <input type="file" id="project-file" accept="application/json,.json" class="visually-hidden" />
       </label>
-      <p class="hint">La foto no sale de tu navegador.</p>
+      <p class="hint">
+        Mejor de frente y con la pared del fondo a la vista. La foto no sale de tu navegador.
+      </p>
       <p class="hint">
         © 2026 Diego Trigo Iglesias. Todos los derechos reservados.
         <a href="third-party.txt" target="_blank" rel="noopener">Material de terceros</a>
@@ -223,7 +230,7 @@
         Sustituye a la habitación actual. Expórtala antes si quieres conservarla.
       </p>
       <p class="error" id="start-error" role="alert"></p>
-      <form method="dialog"><button class="button" id="start-close">Cerrar</button></form>
+      <form method="dialog"><button class="button quiet" id="start-close">Cerrar</button></form>
     </dialog>
 
     <dialog id="photo" class="wide" aria-labelledby="photo-title">
@@ -232,7 +239,7 @@
         <div>
           <p class="hint">
             Comprueba que los cuatro puntos están en las esquinas de la pared del fondo y muévelos si hace
-            falta. Si una esquina no se ve, calcúlala.
+            falta. Si una esquina no se ve, ponla donde estaría.
           </p>
           <svg id="photo-view" role="group" aria-label="Foto con las esquinas de la pared">
             <image />
@@ -259,7 +266,7 @@
             </div>
             <ul id="photo-list"></ul>
           </fieldset>
-          <div class="pair">
+          <div class="pair actions">
             <button type="button" class="button" id="photo-cancel">Cancelar</button>
             <button type="submit" class="button primary" id="photo-create">Crear</button>
           </div>

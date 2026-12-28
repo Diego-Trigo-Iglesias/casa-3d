@@ -178,10 +178,13 @@ const setDecorating = (value: boolean) => {
   if (current) select(null);
   isDecorating = value;
   body.classList.toggle("is-decorating", value);
-  decorateButton.setAttribute("aria-pressed", String(value));
+  decorateButton.classList.toggle("primary", value);
+  decorateButton.textContent = value ? "Listo" : "Decorar";
   editorPanel.hidden = !value;
-  if (value) setView(false);
-  else {
+  if (value) {
+    notify("");
+    setView(false);
+  } else {
     editor?.select(null);
     stage?.setView("explore");
   }
@@ -248,7 +251,11 @@ const start = async () => {
       select: (uid) => {
         if (isDecorating) return editor?.select(uid);
         const id = uid && stage?.models.get(uid)?.item.id;
-        if (id && id !== current && findObject(id)) select(id);
+        if (!id || id === current) return;
+        if (findObject(id)) return select(id);
+        // The other pieces have no card: touching them starts changing them.
+        setDecorating(true);
+        editor?.select(uid);
       },
       drag: (uid, position) => editor?.drag(uid, position),
       drop: () => editor?.drop(),
@@ -273,6 +280,10 @@ planButton.addEventListener("click", () => setView(planButton.getAttribute("aria
 get("undo").addEventListener("click", () => travel("undo"));
 get("redo").addEventListener("click", () => travel("redo"));
 get("open-start").addEventListener("click", openStart);
+startDialog.addEventListener("close", () => {
+  if (!isDecorating && !document.querySelector("dialog[open]"))
+    notify("Arrastra para mirar alrededor. Pulsa un mueble para verlo de cerca o cambiarlo.");
+});
 get("start-empty").addEventListener("click", () => {
   begin(emptyDesign());
   // An empty room starts by its size and its colours.
