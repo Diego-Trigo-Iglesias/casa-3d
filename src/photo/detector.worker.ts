@@ -51,10 +51,12 @@ const read = async ({ model, photo }: DetectorRequest) => {
 
 const reply = (message: DetectorMessage) => postMessage(message);
 
-addEventListener("message", async ({ data }: MessageEvent<DetectorRequest>) => {
-  try {
-    reply({ type: "done", map: await read(data) });
-  } catch (error) {
-    reply({ type: "failed", reason: String(error) });
-  }
-});
+// The runtime opens this same file in its own threads, with this name, and speaks to them.
+if (self.name !== "em-pthread")
+  addEventListener("message", async ({ data }: MessageEvent<DetectorRequest>) => {
+    try {
+      reply({ type: "done", map: await read(data) });
+    } catch (error) {
+      reply({ type: "failed", reason: String(error) });
+    }
+  });

@@ -1,15 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { salon, studio } from "../src/data/salon";
-import {
-  createItem,
-  emptyDesign,
-  History,
-  parseArticles,
-  coverWall,
-  parseDesign,
-  sizeOf,
-  swapPiece,
-} from "../src/design/design";
+import { createItem, emptyDesign, History, coverWall, sizeOf, swapPiece } from "../src/design/design";
+import { checkArticles, checkRoom, freeName, readFile, writeBackup } from "../src/design/backup";
 import type { Design, Item } from "../src/design/design";
 import { catalog, customObjects } from "../src/data/objects";
 import type { Vec3 } from "../src/data/objects";
@@ -23,6 +15,7 @@ import {
   updateRoom,
 } from "../src/design/placement";
 
+const parseDesign = (text: string) => readFile(text)?.rooms[0]?.design ?? null;
 const find = (design: Design, id: string) => design.items.find((item) => item.id === id)!;
 const withItems = (...items: Item[]): Design => ({ ...emptyDesign(), items });
 
@@ -134,7 +127,7 @@ describe("mis artículos", () => {
   };
 
   it("se guardan y se recuperan igual", () => {
-    expect(parseArticles(JSON.stringify([article]))).toEqual([article]);
+    expect(checkArticles([article])).toEqual([article]);
   });
 
   it("descarta los dañados y conserva los demás", () => {
@@ -144,11 +137,33 @@ describe("mis artículos", () => {
       { ...article, item: { ...article.item, id: "nada" } },
       null,
     ];
-    expect(parseArticles(JSON.stringify([...damaged, article]))).toEqual([article]);
+    expect(checkArticles([...damaged, article])).toEqual([article]);
   });
 
-  it.each([null, "", "{", "{}", "null"])("empieza vacío con %j", (text) => {
-    expect(parseArticles(text)).toEqual([]);
+  it.each([undefined, null, "", {}])("empieza vacío con %j", (value) => {
+    expect(checkArticles(value)).toEqual([]);
+  });
+
+  it("una copia lleva y trae las habitaciones y los artículos, sin lo dañado", () => {
+    const rooms = [
+      { name: "Salón", design: salon },
+      { name: "Cocina", design: studio },
+    ];
+    const copy = writeBackup({ rooms, articles: [article] });
+    const read = readFile(copy)!;
+    expect(read.rooms.map(({ name, design }) => ({ name, design }))).toEqual(rooms);
+    expect(read.articles).toEqual([article]);
+    const broken = JSON.parse(copy) as { rooms: unknown[] };
+    broken.rooms[0] = { name: "Salón", design: { version: 9 } };
+    expect(readFile(JSON.stringify(broken))!.rooms.map(({ name }) => name)).toEqual(["Cocina"]);
+    for (const text of ["", "null", "[]", "{}"]) expect(readFile(text)).toBeNull();
+  });
+
+  it("no abre una habitación guardada sin identificador y numera los nombres repetidos", () => {
+    expect(checkRoom({ name: "Salón", design: salon })).toBeNull();
+    expect(checkRoom({ id: "a", name: "Salón", design: salon })).toMatchObject({ id: "a", changed: 0 });
+    expect(freeName("Salón", ["Salón", "Salón 2"])).toBe("Salón 3");
+    expect(freeName("Salón", ["Cocina"])).toBe("Salón");
   });
 });
 

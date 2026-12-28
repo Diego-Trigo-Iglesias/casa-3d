@@ -1,18 +1,21 @@
 import "./style.css";
 import { findObject, findPiece } from "./data/objects";
 import { salon, studio } from "./data/salon";
-import { emptyDesign, History, parseDesign, sizeOf } from "./design/design";
+import { readFile, writeBackup } from "./design/backup";
+import { emptyDesign, History, sizeOf } from "./design/design";
 import type { Design } from "./design/design";
 import { Stage } from "./scene/Stage";
 import type { TimeOfDay } from "./scene/lighting";
 import type { Surface } from "./scene/models";
-import { download, get } from "./ui/dom";
+import { download, get, plainText } from "./ui/dom";
 import { createEditor } from "./ui/editor";
 import { formatCount, formatSize } from "./ui/format";
 import { createPhotoAssistant } from "./ui/photo";
+import { createRooms } from "./ui/rooms";
+import { readArticles } from "./ui/storage";
 
-const STORAGE_KEY = "casa-3d:proyecto";
-const MAX_PROJECT_SIZE = 50_000_000;
+/** Bytes. A copy of many rooms with photos. */
+const MAX_FILE_SIZE = 300_000_000;
 
 const { body } = document;
 const panel = get("panel");
@@ -33,27 +36,11 @@ const notify = (text: string) => {
   clearMessage = window.setTimeout(() => (message.textContent = ""), 8000);
 };
 
-const readSaved = () => {
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    // Some browsers block the storage in private windows.
-    return null;
-  }
-};
-const save = (design: Design) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(design));
-  } catch {
-    notify("No se pudo guardar en el navegador. Exporta el proyecto para no perderlo.");
-  }
-};
-
-const savedText = readSaved();
-const saved = savedText ? parseDesign(savedText) : null;
+const rooms = createRooms(notify);
+const saved = await rooms.load();
 // Links to an object need the room that has it.
 const example = findObject(location.hash.slice(1)) ? salon : studio;
-const history = new History(saved ?? example);
+let history = new History(saved?.design ?? example);
 
 let stage: Stage | null = null;
 let editor: ReturnType<typeof createEditor> | null = null;
@@ -105,12 +92,12 @@ const render = async () => {
 
 const commit = (design: Design) => {
   history.commit(design);
-  save(design);
+  rooms.save(design);
   void render();
 };
 const travel = (step: "undo" | "redo") => {
   history[step]();
-  save(history.current);
+  rooms.save(history.current);
   void render();
 };
 
@@ -192,17 +179,27 @@ const setDecorating = (value: boolean) => {
 
 const openStart = () => {
   get("start-error").textContent = "";
-  get("start-warning").hidden = history.current === salon || history.current === studio;
+  rooms.refresh();
   startDialog.showModal();
 };
-const begin = (design: Design) => {
+/** Changes to another room, with nothing to undo yet. */
+const enter = (design: Design) => {
   startDialog.close();
   editor?.select(null);
-  commit(design);
+  history = new History(design);
+  void render();
+};
+const begin = (design: Design, name?: string) => {
+  void rooms.add(design, name);
+  enter(design);
   setDecorating(true);
 };
+rooms.onOpen(({ design }) => {
+  enter(design);
+  setDecorating(true);
+});
 
-const openPhoto = createPhotoAssistant(begin);
+const openPhoto = createPhotoAssistant((design) => begin(design));
 
 /** Reads the chosen file and lets the same one be chosen again. */
 const onFile = (id: string, use: (file: File) => Promise<void>) => {
@@ -224,9 +221,19 @@ onFile("photo-file", async (file) => {
   }
 });
 onFile("project-file", async (file) => {
-  const design = file.size < MAX_PROJECT_SIZE ? parseDesign(await file.text()) : null;
-  if (design) begin(design);
-  else get("start-error").textContent = "Ese archivo no es un proyecto de Casa 3D o está dañado.";
+  const backup = file.size < MAX_FILE_SIZE ? readFile(await file.text()) : null;
+  if (!backup || !(backup.rooms.length || backup.articles.length)) {
+    get("start-error").textContent = "Ese archivo no es de Casa 3D o está dañado.";
+    return;
+  }
+  await editor?.keepArticles(backup.articles);
+  // The first one of the copy was the last one changed: it ends up on top and open.
+  const [last, ...rest] = backup.rooms;
+  for (const { name, design } of rest.reverse()) await rooms.add(design, name || undefined);
+  if (last) begin(last.design, last.name || undefined);
+  else startDialog.close();
+  if (rest.length || backup.articles.length)
+    notify(`Recuperado: ${backup.rooms.length} habitaciones y ${backup.articles.length} artículos.`);
 });
 
 const showWithoutScene = () => {
@@ -270,7 +277,6 @@ const start = async () => {
     return;
   }
   editor = createEditor({ stage, design: () => history.current, commit, notify });
-  if (savedText && !saved) notify("La habitación guardada está dañada. Se muestra una de ejemplo.");
   await render();
 };
 
@@ -290,21 +296,26 @@ get("start-empty").addEventListener("click", () => {
   editor?.openTab("room");
 });
 get("start-salon").addEventListener("click", () => {
-  startDialog.close();
-  editor?.select(null);
-  if (history.current !== salon) commit(salon);
+  rooms.leave();
+  enter(salon);
   setDecorating(false);
 });
+const toFile = (text: string) => new Blob([text], { type: "application/json" });
+const fileName = () => plainText(rooms.name()).replace(/[^a-z0-9]+/g, "-") || "habitacion";
 get("export").addEventListener("click", () =>
-  download(new Blob([JSON.stringify(history.current)], { type: "application/json" }), "mi-habitacion.json"),
+  download(toFile(JSON.stringify(history.current)), `${fileName()}.json`),
 );
+get("export-all").addEventListener("click", async () => {
+  const articles = await readArticles().catch(() => []);
+  download(toFile(writeBackup({ rooms: rooms.all(), articles })), "casa-3d-copia.json");
+});
 get("snapshot").addEventListener("click", async ({ currentTarget }) => {
   const button = currentTarget as HTMLButtonElement;
   button.disabled = true;
   notify("Preparando la imagen…");
   const image = await stage?.snapshot();
   button.disabled = false;
-  if (image) download(image, "mi-habitacion.png");
+  if (image) download(image, `${fileName()}.png`);
   notify(image ? "Imagen descargada." : "No se pudo crear la imagen.");
 });
 get("close").addEventListener("click", () => select(null));
@@ -331,3 +342,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 void start();
+if (import.meta.env.PROD && "serviceWorker" in navigator)
+  navigator.serviceWorker
+    .register(`${import.meta.env.BASE_URL}sw.js`)
+    .catch((error: unknown) => console.warn("[casa-3d] No funcionará sin conexión", error));

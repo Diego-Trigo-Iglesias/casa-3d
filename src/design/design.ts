@@ -158,13 +158,8 @@ const upgrade = (value: unknown) => {
 };
 
 /** Projects come from files and from the browser storage: nothing in them is taken for granted. */
-export const parseDesign = (text: string): Design | null => {
-  let value: unknown;
-  try {
-    value = upgrade(JSON.parse(text));
-  } catch {
-    return null;
-  }
+export const checkDesign = (source: unknown): Design | null => {
+  const value = upgrade(source);
   if (!isRecord(value) || value.version !== 2 || !isRecord(value.room) || !Array.isArray(value.items))
     return null;
   const { room, items } = value;
@@ -197,18 +192,8 @@ export interface Article {
   item: Item;
 }
 
-const isArticle = (value: unknown): value is Article =>
+export const isArticle = (value: unknown): value is Article =>
   isRecord(value) && typeof value.name === "string" && isImage(value.photo) && isItem(value.item);
-
-/** One damaged article does not lose the others. */
-export const parseArticles = (text: string | null): Article[] => {
-  try {
-    const value: unknown = JSON.parse(text ?? "[]");
-    return Array.isArray(value) ? value.filter(isArticle) : [];
-  } catch {
-    return [];
-  }
-};
 
 /** Undo and redo over whole designs, which are never modified in place. */
 export class History {

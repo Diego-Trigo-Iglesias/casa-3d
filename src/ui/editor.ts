@@ -213,7 +213,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   const library = createLibrary(addArticle, notify);
   const openItem = createItemAssistant((article) => {
     addArticle(article);
-    library.keep(article);
+    void library.keep(article);
   });
   get<HTMLInputElement>("item-file").addEventListener("change", async ({ currentTarget }) => {
     const input = currentTarget as HTMLInputElement;
@@ -369,5 +369,6 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       if (uid === selected) preview({ position });
     },
     drop: keepDraft,
+    keepArticles: (articles: Article[]) => library.keep(...articles),
   };
 };
