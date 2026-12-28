@@ -1,6 +1,7 @@
 export type Vec3 = [x: number, y: number, z: number];
 
 export const CATEGORIES = {
+  aberturas: "Puertas y ventanas",
   textiles: "Textiles",
   asientos: "Asientos",
   camas: "Camas",
@@ -50,6 +51,10 @@ interface CatalogBase {
   /** Width, height and depth in metres, seen from the front. */
   size: Vec3;
   light?: Light;
+  /** It is part of its wall: a hole with glass, or the leaf of a door. */
+  opening?: "glass" | "leaf";
+  /** It is on a wall, but its foot is on the floor. */
+  stands?: boolean;
   /** It hangs, but things can stand on it. Furniture on the floor always can. */
   holds?: boolean;
 }
@@ -316,6 +321,45 @@ export const objects: HomeObject[] = [
 ];
 
 export const customObjects: CustomObject[] = [
+  {
+    id: "window",
+    name: "Ventana",
+    category: "aberturas",
+    mount: "wall",
+    opening: "glass",
+    size: [1.4, 1.3, 0.08],
+    min: [0.4, 0.4, 0.08],
+    max: [4, 2.6, 0.08],
+    colors: ["#f3efe7"],
+    colorNames: ["Marco"],
+  },
+  {
+    id: "balcony-door",
+    name: "Puerta de balcón",
+    category: "aberturas",
+    mount: "wall",
+    opening: "glass",
+    stands: true,
+    size: [1.6, 2.1, 0.08],
+    min: [0.6, 1.9, 0.08],
+    max: [5, 3, 0.08],
+    colors: ["#f3efe7"],
+    colorNames: ["Marco"],
+  },
+  {
+    id: "door",
+    name: "Puerta",
+    category: "aberturas",
+    mount: "wall",
+    opening: "leaf",
+    stands: true,
+    size: [0.92, 2.1, 0.08],
+    min: [0.7, 1.9, 0.08],
+    max: [2, 2.6, 0.08],
+    colors: ["#f3efe7", "#b9b9b6"],
+    colorNames: ["Puerta", "Tirador"],
+    finishes: ["lacquer", "wood"],
+  },
   {
     id: "rug",
     name: "Alfombra",

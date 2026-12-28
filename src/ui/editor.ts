@@ -5,7 +5,6 @@ import {
   COVERINGS,
   coverWall,
   FLOORS,
-  WINDOWS,
   PATTERNS,
   paintAll,
   ROOM_LIMITS,
@@ -15,8 +14,10 @@ import {
 } from "../design/design";
 import type { Article, Covering, Design, Floor, Item, Pattern } from "../design/design";
 import { BACK, canHold, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
+import { curtainFor, isWindow } from "../design/openings";
 import { openImage, toPhoto } from "../photo/image";
 import type { Stage } from "../scene/Stage";
+import { cameraWay, showInCamera } from "./camera";
 import { field, fillSelect, get, pieceButton, plainText, thumb } from "./dom";
 import { createItemAssistant } from "./item";
 import { createLibrary } from "./library";
@@ -40,6 +41,8 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   let selected: string | null = null;
   /** Change being made with the pointer or a slider, not kept yet. */
   let draft: Design | null = null;
+  let hasCamera = false;
+  void cameraWay.then((way) => (hasCamera = way !== null));
 
   const current = () => design().items.find(({ uid }) => uid === selected);
 
@@ -87,7 +90,14 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
             base.position[2] - shift * Math.sin((base.yaw * Math.PI) / 180),
           ]
         : [0, BACK + depth / 2];
-    const heights = { floor: 0, ceiling: 0, wall: 1.2, surface: stage.heightAt(x, z, "") };
+    const isGlass = findPiece(id)!.opening === "glass";
+    const heights = { floor: 0, ceiling: 0, wall: isGlass ? 0.9 : 1.2, surface: stage.heightAt(x, z, "") };
+    // Curtains go to the window that is being edited.
+    if (id === "curtain" && base && isWindow(base)) {
+      const curtain = { ...curtainFor(base, design().room), ...extra };
+      commit({ ...design(), items: [...design().items, curtain] });
+      return select(curtain.uid);
+    }
     const item = createItem(id, [x, heights[mount], mount === "wall" ? BACK : z], extra);
     commit({ ...design(), items: [...design().items, settleInGap(item, design())] });
     select(item.uid);
@@ -131,7 +141,6 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     field(pieceForm, "uid").value = selected ?? "";
     for (const name of [...AXES, "ground", "floor"] as const)
       field(roomForm, name).value = String(room[name]);
-    field(roomForm, "window").value = room.window ?? "left";
     for (const wall of WALLS) {
       field(roomForm, `wall-${wall}`).value = room.walls[wall];
       field(roomForm, `cover-${wall}`).value = room.coverings?.[wall] ?? "";
@@ -156,6 +165,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       finish: isCustom && piece.finishes !== undefined,
       pattern: item.id === "rug",
       image: item.id === "rug" || item.id === "picture",
+      camera: hasCamera && (piece.mount === "floor" || piece.mount === "surface"),
     };
     pieceForm.querySelectorAll<HTMLElement>("[data-for]").forEach((part) => {
       part.hidden = !visible[part.dataset.for!];
@@ -273,7 +283,6 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   listPieces("Objetos del salón de ejemplo", objects);
   fillSelect(field<HTMLSelectElement>(pieceForm, "pattern"), Object.entries(PATTERNS));
   fillSelect(field<HTMLSelectElement>(roomForm, "floor"), Object.entries(FLOORS));
-  fillSelect(field<HTMLSelectElement>(roomForm, "window"), Object.entries(WINDOWS));
   for (const wall of WALLS)
     fillSelect(field<HTMLSelectElement>(roomForm, `cover-${wall}`), [
       ["", "Pintura"],
@@ -336,6 +345,16 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   });
   get("duplicate").addEventListener("click", duplicate);
   get("remove").addEventListener("click", remove);
+  get("open-camera").addEventListener("click", async () => {
+    const model = selected && stage.models.get(selected);
+    if (!model) return;
+    try {
+      await showInCamera(model.root);
+    } catch (error) {
+      console.warn("[casa-3d] No se abrió la cámara", error);
+      notify("No se pudo abrir la cámara. Comprueba que tiene permiso.");
+    }
+  });
   get("clear-image").addEventListener("click", () => change({ image: undefined }));
 
   /** Moves a piece with the keyboard. Returns whether the key did something. */

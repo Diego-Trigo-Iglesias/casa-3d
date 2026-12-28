@@ -1,8 +1,9 @@
 import "./style.css";
 import { findObject, findPiece } from "./data/objects";
-import { salon, studio } from "./data/salon";
+import { emptyDesign, salon, studio } from "./data/salon";
 import { readFile, writeBackup } from "./design/backup";
-import { emptyDesign, History, sizeOf } from "./design/design";
+import { isLink, readLink, writeLink } from "./design/link";
+import { History, sizeOf } from "./design/design";
 import type { Design } from "./design/design";
 import { Stage } from "./scene/Stage";
 import type { TimeOfDay } from "./scene/lighting";
@@ -37,7 +38,18 @@ const notify = (text: string) => {
 };
 
 const rooms = createRooms(notify);
-const saved = await rooms.load();
+/** Room of the link that the page was opened with. The address is cleaned, so that it is not added twice. */
+const takeLink = async () => {
+  const { hash, pathname } = location;
+  if (!isLink(hash)) return null;
+  window.history.replaceState(null, "", pathname);
+  const shared = await readLink(hash);
+  if (!shared) notify("Ese enlace está incompleto. Pide que te lo envíen otra vez.");
+  return shared;
+};
+const last = await rooms.load();
+const shared = await takeLink();
+const saved = shared ? await rooms.add(shared.design, shared.name || undefined) : last;
 // Links to an object need the room that has it.
 const example = findObject(location.hash.slice(1)) ? salon : studio;
 let history = new History(saved?.design ?? example);
@@ -309,22 +321,44 @@ get("export-all").addEventListener("click", async () => {
   const articles = await readArticles().catch(() => []);
   download(toFile(writeBackup({ rooms: rooms.all(), articles })), "casa-3d-copia.json");
 });
-get("snapshot").addEventListener("click", async ({ currentTarget }) => {
-  const button = currentTarget as HTMLButtonElement;
-  button.disabled = true;
-  notify("Preparando la imagen…");
-  const image = await stage?.snapshot();
-  button.disabled = false;
-  if (image) download(image, `${fileName()}.png`);
-  notify(image ? "Imagen descargada." : "No se pudo crear la imagen.");
+get("share").addEventListener("click", async () => {
+  const url = await writeLink(location.origin + location.pathname, rooms.name(), history.current);
+  try {
+    // Phones and tablets have their own menu to send things.
+    if (matchMedia("(pointer: coarse)").matches && navigator.share)
+      return await navigator.share({ title: rooms.name(), url });
+    await navigator.clipboard.writeText(url);
+    notify("Enlace copiado.");
+  } catch (error) {
+    if ((error as Error).name === "AbortError") return;
+    console.warn("[casa-3d] No se compartió", error);
+    prompt("Copia este enlace:", url);
+  }
 });
+/** Button that takes a while to make a file. */
+const onDownload = (id: string, what: string, ending: string, make: () => Promise<Blob | null | undefined>) =>
+  get<HTMLButtonElement>(id).addEventListener("click", async ({ currentTarget }) => {
+    const button = currentTarget as HTMLButtonElement;
+    button.disabled = true;
+    notify(`Preparando ${what}…`);
+    const file = await make().catch((error: unknown) => console.warn("[casa-3d] Sin archivo", error));
+    button.disabled = false;
+    if (file) download(file, `${fileName()}.${ending}`);
+    notify(file ? "Descarga lista." : `No se pudo crear ${what}.`);
+  });
+onDownload("snapshot", "la imagen", "png", async () => stage?.snapshot());
+onDownload("export-glb", "el archivo 3D", "glb", async () => stage?.exportGlb());
 get("close").addEventListener("click", () => select(null));
 get("previous").addEventListener("click", () => step(-1));
 get("next").addEventListener("click", () => step(1));
 surfaceInputs.forEach((input) =>
   input.addEventListener("change", () => stage?.setSurface(input.value as Surface)),
 );
-addEventListener("hashchange", update);
+addEventListener("hashchange", async () => {
+  const room = await takeLink();
+  if (room) begin(room.design, room.name || undefined);
+  else update();
+});
 addEventListener("popstate", update);
 document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]")) return;
