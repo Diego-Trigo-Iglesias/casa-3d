@@ -664,6 +664,7 @@ export class Stage {
     };
 
     let pressed: { x: number; y: number } | null = null;
+    let isClick = false;
     /** `grip`: from the point that was pressed to the origin of the piece. */
     let dragged: { item: Item; grip: Vector3; isMoving: boolean } | null = null;
     const isFar = (event: PointerEvent) =>
@@ -725,15 +726,17 @@ export class Stage {
     });
     const release = (event: PointerEvent) => {
       const wasMoving = dragged?.isMoving;
-      const isClick = pressed && !isFar(event);
+      isClick = pressed !== null && !isFar(event) && !wasMoving;
       if (dragged) this.controls.enabled = true;
       dragged = pressed = null;
       if (wasMoving) this.events.drop();
-      else if (isClick && event.type === "pointerup")
-        this.events.select((pick(event)?.object.userData.uid as string | undefined) ?? null);
     };
     this.canvas.addEventListener("pointerup", release);
     this.canvas.addEventListener("pointercancel", release);
+    // Not on release: on touch screens the click comes later and would press the panel that has just opened.
+    this.canvas.addEventListener("click", (event) => {
+      if (isClick) this.events.select((pick(event)?.object.userData.uid as string | undefined) ?? null);
+    });
   }
 
   /** Point of the visible walls under the pointer, for things that hang. */
