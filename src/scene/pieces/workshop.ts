@@ -1,10 +1,12 @@
 import { CylinderGeometry } from "three";
 import { plain } from "../materials";
 import type { Vec3 } from "../../data/objects";
+import type { Item } from "../../design/design";
 import type { BufferGeometry, Material } from "three";
 
 /** Tools that a builder uses to add parts. Positions are the centre of each part. */
 export interface Workshop {
+  item: Item;
   size: Vec3;
   colors: string[];
   /** Material of the main part: the finish that the piece has, with its first colour. */

@@ -22,7 +22,7 @@ import type { Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, WebGLRend
 import { findObject, findPiece } from "../data/objects";
 import type { Vec3 } from "../data/objects";
 import { sizeOf } from "../design/design";
-import type { Design, Item, RoomSpec } from "../design/design";
+import type { Design, Item, Photo, RoomSpec } from "../design/design";
 import { BACK, canHold, roomBounds } from "../design/placement";
 import { isOpening, openingsOf } from "../design/openings";
 import { createBounce } from "./bounce";
@@ -48,8 +48,8 @@ const PLAN_FOV = 10;
 export type View = "explore" | "orbit" | "plan";
 
 /** Whatever changes the geometry of a piece, not just where it is. */
-const shapeOf = ({ id, size, colors, finish, pattern, round, image }: Item) =>
-  JSON.stringify([id, size, colors, finish, pattern, round, image]);
+const shapeOf = ({ uid: _uid, position: _position, yaw: _yaw, scale: _scale, ...look }: Item) =>
+  JSON.stringify(look);
 
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -111,6 +111,8 @@ export class Stage {
   private isPaused = false;
   /** An image is being saved. */
   private isPosing = false;
+  /** The camera is where a photo was taken from. */
+  private isPosed = false;
   /** Shaders for the refinement that are still being prepared. */
   private pending = 0;
 
@@ -318,6 +320,39 @@ export class Stage {
   async exportGlb() {
     const { toGlb } = await import("./share");
     return toGlb([this.room!.group, ...[...this.models.values()].map(({ root }) => root)]);
+  }
+
+  /** Image of the room from where its photo was taken, with the same shape. */
+  async snapshotFrom({ camera: place, ahead, up, fov }: Photo, width: number, height: number) {
+    const { camera, controls, view, shift } = this;
+    const before = camera.clone();
+    this.travel = null;
+    this.view = "orbit";
+    this.shift = 0;
+    // Nothing else moves the camera meanwhile.
+    this.isPosed = true;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.refiner.setSize(width, height);
+    camera.fov = fov;
+    camera.aspect = width / height;
+    camera.near = 0.05;
+    camera.far = 60;
+    camera.position.set(...place);
+    camera.up.set(...up);
+    camera.lookAt(camera.position.clone().add(new Vector3(...ahead)));
+    this.aimView();
+    camera.updateMatrixWorld();
+    try {
+      return await this.snapshot();
+    } finally {
+      this.isPosed = false;
+      this.view = view;
+      this.shift = shift;
+      camera.copy(before);
+      this.resize();
+      controls.update();
+    }
   }
 
   /** Image of the current view. Waits for the usual refinement, so as not to flood the graphics card. */
@@ -574,7 +609,7 @@ export class Stage {
     if (previous === "nothing") this.pace.rest(elapsed);
     if (!this.isReady || this.isPaused) return;
     if (this.travel) this.advanceTravel();
-    else {
+    else if (!this.isPosed) {
       // The view comes to rest in the same time on every screen.
       this.controls.dampingFactor = 1 - 0.92 ** (Math.min(elapsed, 100) / (1000 / 60));
       this.controls.update();

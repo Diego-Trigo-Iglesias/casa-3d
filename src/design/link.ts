@@ -14,7 +14,7 @@ const through = async (data: Blob, step: CompressionStream | DecompressionStream
  * The whole room fits in the address, after the "#", which browsers do not send to any server.
  * The photos of pictures and rugs would not fit.
  */
-export const writeLink = async (page: string, name: string, { items, ...design }: Design) => {
+export const writeLink = async (page: string, name: string, { items, photo: _photo, ...design }: Design) => {
   const light = items.map(({ uid: _uid, image: _image, ...item }) => item);
   const packed = await through(
     new Blob([JSON.stringify({ name, design: { ...design, items: light } })]),

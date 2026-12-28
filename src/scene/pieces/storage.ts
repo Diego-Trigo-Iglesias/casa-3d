@@ -2,6 +2,7 @@ import { CylinderGeometry, SphereGeometry } from "three";
 import type { Vec3 } from "../../data/objects";
 import { plain, wood } from "../materials";
 import { disc, tube } from "../shapes";
+import { fittedWardrobe } from "./fitted";
 import { glass, legs, METAL, SIDES } from "./workshop";
 import type { Builder } from "./workshop";
 
@@ -146,6 +147,7 @@ export const storage: Record<string, Builder> = {
   drawers: cabinet({ foot: 0.1, column: 0.6, row: 0.22 }),
   sideboard: cabinet({ foot: 0.12, column: 0.5, row: 1, isDoor: true }),
   wardrobe: cabinet({ foot: 0.05, column: 0.5, row: 1, isDoor: true }),
+  "fitted-wardrobe": fittedWardrobe,
   bookcase,
   "display-cabinet": displayCabinet,
   "cube-shelf": cubeShelf,

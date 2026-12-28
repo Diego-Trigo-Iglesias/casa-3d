@@ -1,5 +1,5 @@
-import { findPiece, kindOf } from "../data/objects";
-import type { Finish, Vec3 } from "../data/objects";
+import { DOORS, findPiece, kindOf, MODULES } from "../data/objects";
+import type { Doors, Finish, Module, Vec3 } from "../data/objects";
 
 export const FLOORS = { wood: "Tarima", tiles: "Baldosa", carpet: "Moqueta", parquet: "Parqué" } as const;
 export type Floor = keyof typeof FLOORS;
@@ -51,17 +51,36 @@ export interface Item {
   round?: boolean;
   /** Photo for rugs and pictures, as a data URL. */
   image?: string;
+  /** Inside of a fitted wardrobe, from left to right. */
+  modules?: Module[];
+  /** Default: hinged. */
+  doors?: Doors;
+  /** Shows the inside, without the doors. */
+  isOpen?: boolean;
+}
+
+/** The photo that the room was made from, and where its camera was. */
+export interface Photo {
+  image: string;
+  camera: Vec3;
+  /** Directions of the view and of its upper side. */
+  ahead: Vec3;
+  up: Vec3;
+  /** Degrees from top to bottom. */
+  fov: number;
 }
 
 export interface Design {
   version: 3;
   room: RoomSpec;
   items: Item[];
+  photo?: Photo;
 }
 
 export const ROOM_LIMITS = { width: [1.8, 12], depth: [1.8, 12], height: [2, 4.5] } as const;
 export const SCALE_LIMITS = [0.5, 1.6] as const;
 const MAX_ITEMS = 200;
+export const MAX_MODULES = 12;
 
 export const paintAll = (color: string): RoomSpec["walls"] => ({
   back: color,
@@ -81,7 +100,10 @@ export const sizeOf = (item: Item): Vec3 =>
 
 export const createItem = (id: string, position: Vec3, extra: Partial<Item> = {}): Item => {
   const piece = findPiece(id)!;
-  const custom = "colors" in piece ? { size: piece.size, colors: piece.colors } : {};
+  const custom =
+    "colors" in piece
+      ? { size: piece.size, colors: piece.colors, ...(piece.modules && { modules: piece.modules }) }
+      : {};
   return { uid: crypto.randomUUID(), id, position, yaw: 0, scale: 1, ...custom, ...extra };
 };
 
@@ -118,7 +140,12 @@ const isItem = (value: unknown): value is Item => {
   if (!piece || !isVec3(value.position) || !inRange(value.yaw, [-360, 360])) return false;
   if (!inRange(value.scale, SCALE_LIMITS)) return false;
   if (!("colors" in piece)) return value.size === undefined;
-  const { size, colors, finish, pattern, round, image } = value;
+  const { size, colors, finish, pattern, round, image, modules, doors, isOpen } = value;
+  const isFitted =
+    Array.isArray(modules) &&
+    modules.length > 0 &&
+    modules.length <= MAX_MODULES &&
+    modules.every((module) => isKeyOf(module, MODULES));
   return (
     isVec3(size) &&
     (size as Vec3).every((side, axis) => inRange(side, [piece.min[axis]!, piece.max[axis]!])) &&
@@ -128,9 +155,18 @@ const isItem = (value: unknown): value is Item => {
     (finish === undefined || Boolean(piece.finishes?.includes(finish as Finish))) &&
     (pattern === undefined || isKeyOf(pattern, PATTERNS)) &&
     (round === undefined || typeof round === "boolean") &&
-    (image === undefined || isImage(image))
+    (image === undefined || isImage(image)) &&
+    (piece.modules ? isFitted : modules === undefined) &&
+    (doors === undefined || isKeyOf(doors, DOORS)) &&
+    (isOpen === undefined || typeof isOpen === "boolean")
   );
 };
+
+const isPhoto = (value: unknown) =>
+  isRecord(value) &&
+  isImage(value.image) &&
+  [value.camera, value.ahead, value.up].every(isVec3) &&
+  inRange(value.fov, [5, 150]);
 
 /** Projects come from files and from the browser storage: nothing in them is taken for granted. */
 export const checkDesign = (value: unknown): Design | null => {
@@ -151,6 +187,7 @@ export const checkDesign = (value: unknown): Design | null => {
           ([wall, covering]) => WALLS.includes(wall as Wall) && isKeyOf(covering, COVERINGS),
         ))) &&
     isKeyOf(room.floor, FLOORS);
+  if (value.photo !== undefined && !isPhoto(value.photo)) return null;
   if (!isRoom || items.length > MAX_ITEMS || !items.every(isItem)) return null;
   if (new Set(items.map(({ uid }) => uid)).size !== items.length) return null;
   return value as unknown as Design;
