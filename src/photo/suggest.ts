@@ -6,6 +6,7 @@ import { BACK, footprint, settle } from "../design/placement";
 import { moveApart, seatAround } from "./arrange";
 import { hitPlane } from "./geometry";
 import type { PhotoView, Point } from "./geometry";
+import { placeRug } from "./rug";
 
 /** Where sofas are sat on: cushions rest at this height. */
 export const SEAT_HEIGHT = 0.43;
@@ -14,12 +15,15 @@ export interface Detection {
   label: string;
   score: number;
   box: { xmin: number; ymin: number; xmax: number; ymax: number };
+  /** Whether a point of the photo belongs to it, when its outline is known. */
+  has?: (x: number, y: number) => boolean;
 }
 
 /** Something seen in the photo and the piece of the catalogue that stands for it. */
 export interface Suggestion {
   id: string;
   box: Detection["box"];
+  has?: Detection["has"];
   colors?: string[];
   image?: string;
 }
@@ -49,32 +53,55 @@ const inside = (box: Detection["box"], other: Detection["box"]) => {
   return (Math.max(0, across) * Math.max(0, down)) / (width(box) * height(box));
 };
 
+/** How far below the top of its box a thing starts, from left to right, as a share of its height. */
+const PROFILE_POINTS = 9;
+const profileOf = ({ box, has }: Pick<Detection, "box" | "has">) => {
+  if (!has) return null;
+  const STEPS = 40;
+  return Array.from({ length: PROFILE_POINTS }, (_, i) => {
+    const x = box.xmin + ((i + 0.5) / PROFILE_POINTS) * width(box);
+    const isTop = (step: number) => has(x, box.ymin + ((step + 0.5) / STEPS) * height(box));
+    return Array.from({ length: STEPS }, (_, step) => step).findIndex(isTop) / STEPS;
+  });
+};
+/** The far edge of a round top is highest in the middle and falls the same on both sides. */
+const isRoundTable = (table: Pick<Detection, "box" | "has">) => {
+  const profile = profileOf(table);
+  if (!profile) return false;
+  const [left, right] = [profile[0]!, profile.at(-1)!];
+  const middle = Math.min(...profile.slice(3, 6));
+  return Math.min(left, right) - middle > 0.1 && Math.abs(left - right) < 0.2;
+};
+/** Chester sofas have the arms as high as the back. */
+const hasHighArms = (sofa: Pick<Detection, "box" | "has">) => {
+  const profile = profileOf(sofa);
+  const isFront = width(sofa.box) > height(sofa.box) * 1.9;
+  return (
+    isFront && profile !== null && Math.max(profile[0]!, profile.at(-1)!) < 0.17 && !profile.includes(-1)
+  );
+};
+
 /** `tall`: height of the back wall in the photo, which tells big things from small ones. */
 const FURNITURE: Record<string, (box: Detection["box"], tall: number) => string> = {
   Couch: (box) => (width(box) > height(box) * 1.35 ? "sofa" : "armchair"),
   Chair: (box) => (width(box) > height(box) * 0.85 ? "armchair" : "chair"),
-  Stool: (box) => (height(box) > width(box) * 1.35 ? "bar-stool" : "pouf"),
   // Sofas with thin legs are often taken for benches, which are much lower.
   Bench: (box) => (height(box) > width(box) * 0.48 ? "sofa" : "bench"),
   Bed: () => "bed",
-  Nightstand: () => "nightstand",
-  // The detector calls almost any table a desk.
-  Desk: () => "table",
   Table: (box, tall) => (width(box) < tall * 0.32 ? "nightstand" : "table"),
-  "Coffee table": () => "coffee-table",
-  "Side table": () => "nightstand",
   Cabinet: (box, tall) => {
     if (height(box) > tall * 0.85) return "wardrobe";
     if (height(box) > tall * 0.55) return "bookcase";
     return height(box) < width(box) * 0.5 ? "sideboard" : "drawers";
   },
+  Shelf: (box, tall) => {
+    if (height(box) > tall * 0.45) return "bookcase";
+    return height(box) < width(box) * 0.6 ? "sideboard" : "cube-shelf";
+  },
   Carpet: () => "rug",
-  Basket: () => "basket",
   Refrigerator: () => "fridge",
   Oven: () => "cooker",
-  "Washing machine": () => "washing-machine",
   Toilet: () => "toilet",
-  Bathtub: () => "bathtub",
 };
 const OTHERS: Record<string, string> = {
   Picture: "picture",
@@ -83,12 +110,21 @@ const OTHERS: Record<string, string> = {
   Clock: "clock",
 };
 const MAX_SUGGESTIONS = 40;
+/** Metres. */
+const USUAL_CEILING = 2.5;
 
 /** In a kitchen the low cabinets are the counter, the high ones hang, and the narrow tall one is the fridge. */
 const inKitchen = (id: string, box: Detection["box"], middle: number) => {
   if (box.ymax < middle) return "kitchen-wall";
   if (id === "sideboard" || id === "drawers") return "kitchen-unit";
   return width(box) < height(box) * 0.6 ? "fridge" : id;
+};
+
+/** The shape of a piece that looks most like its outline. */
+const shapeOf = (id: string, seen: Pick<Detection, "box" | "has">) => {
+  if (id === "sofa" && hasHighArms(seen)) return "chester";
+  if ((id === "table" || id === "coffee-table") && isRoundTable(seen)) return `round-${id}`;
+  return id;
 };
 
 /** Shop photos have no room around to compare with: only the shape helps. */
@@ -108,11 +144,14 @@ const ALONE: typeof FURNITURE = {
 };
 
 /** What a photo of a single article may show, the most likely first. */
-export const guessPieces = (detections: Detection[]): Suggestion[] =>
-  detections
+export const guessPieces = (detections: Detection[]): Suggestion[] => {
+  // The cushions of a sofa are seen as clearly as the sofa, but they are smaller.
+  const weight = ({ score, box }: Detection) => score * width(box) * height(box);
+  return detections
     .filter(({ label }) => Object.hasOwn(ALONE, label))
-    .sort((a, b) => b.score - a.score)
-    .map(({ label, box }) => ({ id: ALONE[label]!(box, 0), box }));
+    .sort((a, b) => weight(b) - weight(a))
+    .map(({ label, box, has }) => ({ id: shapeOf(ALONE[label]!(box, 0), { box, has }), box, has }));
+};
 
 /** Usual size of a piece with the proportions of the photo. The real one is in the shop's details. */
 export const suggestSize = (id: string, box: Detection["box"]): Vec3 => {
@@ -146,18 +185,28 @@ const supportOf = (box: Detection["box"], suggestions: Suggestion[]) =>
     })
     .sort((a, b) => width(a.box) * height(a.box) - width(b.box) * height(b.box))[0];
 
-/** Lowest score to look at, and to believe something without anything else that supports it. */
-export const LEAST_SCORE = 0.3;
+/** Lowest score to believe something without anything else that supports it. */
 const SURE = 0.4;
 
-const isTableLike = ({ label }: Detection) => /^(Desk|Table)$/.test(label);
 /** Next to a table, a wide seat is a chair with the legs hidden, and a doubtful one is a chair half hidden. */
 const isAtTable = (box: Detection["box"], detections: Detection[]) =>
-  detections.some((other) => isTableLike(other) && other.score >= SURE && inside(box, other.box) > 0.1);
+  detections.some(({ label, score, box: table }) => {
+    if (label !== "Table" || score < SURE) return false;
+    // A chair may be just beside its table.
+    const beside = width(table) * 0.12;
+    return inside(box, { ...table, xmin: table.xmin - beside, xmax: table.xmax + beside }) > 0.1;
+  });
 
-/** Leaves out what the detector doubts about. */
+/** What a mirror may show, and is not there. */
+const REFLECTED = /Couch|Bed|Table|Chair|Cabinet|Shelf|Carpet|Lamp|Window|Door/;
+
+/** Leaves out what the detector doubts about and what is only a reflection. */
 export const trust = (detections: Detection[]) =>
   detections.filter(({ label, score, box }) => {
+    const isReflection =
+      REFLECTED.test(label) &&
+      detections.some((other) => other.label === "Mirror" && inside(box, other.box) > 0.9);
+    if (isReflection) return false;
     if (score >= SURE) return true;
     // Often it is a piece of a chair that is already there.
     const isNew = !detections.some(
@@ -172,52 +221,80 @@ export const suggestPieces = (
   wall: { middle: number; foot: number },
 ): Suggestion[] => {
   const has = (...labels: string[]) => detections.some(({ label }) => labels.includes(label));
-  const isKitchen = has("Oven", "Refrigerator");
+  const isKitchen = has("Oven", "Refrigerator", "Counter");
+  const sofas = detections.filter(({ label }) => label === "Couch");
+  const isDiningChair = ({ label, box }: Detection) => label === "Chair" && height(box) > width(box) * 1.1;
+  const isDiningRoom = !sofas.length && detections.filter(({ label }) => label === "Chair").length > 2;
+  /** A table in front of a sofa, with its top lower than the back, and hardly any chairs. */
+  const isLowTable = (table: Detection) =>
+    sofas.some(({ box }) => table.box.ymin > box.ymin + height(box) * 0.3) &&
+    detections.filter((chair) => isDiningChair(chair) && inside(chair.box, table.box) > 0.1).length < 2;
   // Each door of a kitchen is also seen as a cabinet: the largest ones cover the rest.
   const rank = ({ label, score, box }: Detection) =>
     isKitchen && label === "Cabinet" ? width(box) * height(box) * 1e-9 : score;
   const sorted = [...detections].sort((a, b) => rank(b) - rank(a));
   const result: Suggestion[] = [];
-  const add = (id: string, box: Detection["box"]) => {
+  const add = (id: string, { box, has: isOn }: Detection) => {
     const isRepeated = result.some((other) => {
       const sameKind = findPiece(other.id)!.category === findPiece(id)!.category;
       // The drawers of a bed, or each half of a pair of lamps, are also detected on their own.
       const isPart =
-        (other.id === id || other.id === "bed" || other.id === "fridge") &&
+        (kindOf(other.id) === kindOf(id) || other.id === "bed" || other.id === "fridge") &&
         inside(box, other.box) > (id === "kitchen-unit" ? 0.4 : 0.85);
-      return isPart || overlap(other.box, box) > (sameKind ? 0.4 : 0.75);
+      // What is seen between the legs of a table.
+      const isBelow = id === "nightstand" && kindOf(other.id) === "table" && inside(box, other.box) > 0.6;
+      return isPart || isBelow || overlap(other.box, box) > (sameKind ? 0.4 : 0.75);
     });
-    if (!isRepeated && result.length < MAX_SUGGESTIONS) result.push({ id, box });
+    if (!isRepeated && result.length < MAX_SUGGESTIONS) result.push({ id, box, ...(isOn && { has: isOn }) });
   };
 
   const reach = wall.foot - wall.middle;
-  for (const { label, box } of sorted)
-    if (Object.hasOwn(FURNITURE, label)) {
-      const usual = FURNITURE[label]!(box, reach * 2);
-      const isDining =
-        label === "Chair" && (isAtTable(box, detections) || (usual === "chair" && has("Desk", "Table")));
-      const id = isDining ? "wood-chair" : usual;
-      add(isKitchen && label === "Cabinet" ? inKitchen(id, box, wall.middle) : id, box);
-    }
-  for (const { label, box } of sorted) {
-    if (Object.hasOwn(OTHERS, label)) add(OTHERS[label]!, box);
+  const pieceOf = (seen: Detection) => {
+    const { label, box } = seen;
+    const usual = FURNITURE[label]!(box, reach * 2);
+    // In front of a sofa a wide seat is an armchair, even if the low table hides part of it.
+    const isDining =
+      label === "Chair" &&
+      ((isAtTable(box, detections) && (isDiningChair(seen) || !sofas.length)) ||
+        ((usual === "chair" || isDiningRoom) && has("Table")));
+    if (isDining) return "wood-chair";
+    if (label === "Cabinet" && isKitchen) return inKitchen(usual, box, wall.middle);
+    if (label === "Cabinet" && has("Bed") && Math.max(width(box), height(box)) < reach * 0.8)
+      return "nightstand";
+    if (label === "Shelf" && box.ymax < wall.foot - reach * 0.7) return "wall-shelf";
+    if (usual === "table" && isLowTable(seen)) return "coffee-table";
+    if (label === "Table" && isDiningRoom) return "table";
+    return usual;
+  };
+  for (const seen of sorted) {
+    if (!Object.hasOwn(FURNITURE, seen.label)) continue;
+    const id = shapeOf(pieceOf(seen), seen);
+    // Nothing is further away than the back wall: anything this small is a loose piece of something else.
+    const [wide, tall] = findPiece(id)!.size.map((side) => (side / USUAL_CEILING) * reach * 2 * 0.5);
+    if (width(seen.box) > wide! || height(seen.box) > tall!) add(id, seen);
+  }
+  for (const seen of sorted) {
+    const { label, box } = seen;
+    // The doors of a wardrobe are often mirrors.
+    const isWardrobe = label === "Mirror" && height(box) > reach * 1.6 && width(box) > reach;
+    if (Object.hasOwn(OTHERS, label)) add(isWardrobe ? "wardrobe" : OTHERS[label]!, seen);
     const isHeld = Boolean(supportOf(box, result));
-    if (label === "Vase" && isHeld) add("vase", box);
+    if (label === "Vase" && isHeld) add("vase", seen);
     if (label === "Sink") {
       const counter = supportOf(box, result);
       if (counter?.id === "kitchen-unit") counter.id = "kitchen-sink";
-      else if (has("Toilet", "Bathtub")) add("washbasin", box);
+      else if (has("Toilet")) add("washbasin", seen);
     }
-    if (label === "Plant") add(isHeld ? "small-plant" : "plant", box);
+    if (label === "Plant") add(isHeld ? "small-plant" : "plant", seen);
     if (label === "Lamp") {
-      if (isHeld) add("table-lamp", box);
+      if (isHeld) add("table-lamp", seen);
       // Spotlights in the ceiling.
       else if (height(box) < reach * 0.2) continue;
-      else if (box.ymax < wall.middle - reach * 0.6) add("ceiling-lamp", box);
-      else add(box.ymax > wall.foot - reach * 0.3 ? "floor-lamp" : "wall-lamp", box);
+      else if (box.ymax < wall.middle - reach * 0.6) add("ceiling-lamp", seen);
+      else add(box.ymax > wall.foot - reach * 0.3 ? "floor-lamp" : "wall-lamp", seen);
     }
     if (label === "Pillow" && result.some((other) => isSeat(other) && contains(other.box, centre(box))))
-      add("cushion", box);
+      add("cushion", seen);
   }
   return result;
 };
@@ -319,7 +396,7 @@ const toStep = (metres: number) => Math.round(metres * 20) / 20;
 export const buildDesign = (
   view: PhotoView,
   suggestions: Suggestion[],
-  look: Pick<RoomSpec, "walls" | "floor" | "ground">,
+  look: Pick<RoomSpec, "walls" | "coverings" | "floor" | "ground">,
 ): Design => {
   const room: RoomSpec = {
     ...look,
@@ -365,7 +442,11 @@ export const buildDesign = (
     const isWhole = !isCutBelow && (isTable ? seen > 0.5 && seen < 1.4 : Math.abs(seen - usualDepth) < 0.35);
     const depth = isWhole && isTable ? seen : usualDepth;
     const front = isWhole ? feet : back + depth;
-    const span = spanOf(box, front - depth, front);
+    // A round one is widest along its middle.
+    const { isRound } = findPiece(id) as CustomObject;
+    const span = isRound
+      ? spanOf(box, front - depth / 2, front - depth / 2)
+      : spanOf(box, front - depth, front);
     if (!span) return null;
     let { from, to } = span;
     // What the photo cuts goes on outside it.
@@ -386,10 +467,15 @@ export const buildDesign = (
     const [x, , z] = toRoom(front);
 
     if (id === "rug") {
-      const far = onFloor(view, [centre(box)[0], box.ymin]);
-      const item = createItem(id, [x, 0, (z + toRoom(far)[2]) / 2], fit(id, real));
-      const depth = limit(front[2] - far[2], [0.4, 6]);
-      return { ...item, size: [item.size![0], item.size![1], depth] };
+      const place = placeRug(view, suggestion) ?? {
+        left: front[0] - real / 2,
+        right: front[0] + real / 2,
+        far: onFloor(view, [centre(box)[0], box.ymin])[2],
+        near: front[2],
+      };
+      const { left, right, far, near } = place;
+      const size = fit(id, right - left, undefined, near - far);
+      return createItem(id, toRoom([(left + right) / 2, 0, (far + near) / 2]), size);
     }
 
     const isAgainstBack = front[2] < piece.size[2] + 0.5;

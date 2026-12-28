@@ -1,6 +1,7 @@
 import { customObjects, kindOf } from "../data/objects";
-import { colorOf, crop } from "./image";
-import type { Subject } from "./image";
+import type { PhotoView } from "./geometry";
+import { colorOf, crop, encode } from "./image";
+import { copyRug, placeRug } from "./rug";
 import type { Suggestion } from "./suggest";
 
 /** Part of the box, from 0 to 1, that best shows the main colour of a piece. Default: the middle. */
@@ -16,7 +17,7 @@ const COLOR_AREAS: Record<string, { top: number; bottom: number }> = {
   plant: { top: 0.1, bottom: 0.5 },
   "small-plant": { top: 0.1, bottom: 0.5 },
 };
-/** The same for the second colour, which can only be told apart when the background is plain. */
+/** The same for the second colour, which can only be told apart when the outline is known. */
 const SECOND_AREAS: typeof COLOR_AREAS = {
   chair: { top: 0.6, bottom: 1 },
   table: { top: 0.4, bottom: 1 },
@@ -50,9 +51,9 @@ export const dress = (
   suggestion: Suggestion,
   photo: HTMLCanvasElement,
   pixels: ImageData,
-  subject?: Subject | null,
+  view?: PhotoView,
 ): Suggestion => {
-  const { id, box } = suggestion;
+  const { id, box, has } = suggestion;
   if (id === "picture") return { ...suggestion, image: crop(photo, box) };
   const piece = customObjects.find((custom) => custom.id === id)!;
   if (!piece.colors.length || id === "mirror") return suggestion;
@@ -66,7 +67,7 @@ export const dress = (
         ymin: box.ymin + height * top,
         ymax: box.ymin + height * bottom,
       },
-      subject?.has,
+      has,
     );
   const kind = kindOf(id);
   // Of a table that the photo cuts below, only the top is seen.
@@ -76,10 +77,15 @@ export const dress = (
     0.2,
   );
   if (!color) return suggestion;
+  if (id === "rug" && view && has) {
+    const place = placeRug(view, suggestion);
+    const copy = place && copyRug(pixels, view, place, has);
+    return { ...suggestion, colors: [color, darken(color)], ...(copy && { image: encode(copy) }) };
+  }
   const [, usual] = piece.colors;
   if (!usual) return { ...suggestion, colors: [color] };
   const area = SECOND_AREAS[id] ?? SECOND_AREAS[kind];
-  const second = subject && area && read(area, 0);
+  const second = has && area && read(area, 0);
   return {
     ...suggestion,
     colors: [

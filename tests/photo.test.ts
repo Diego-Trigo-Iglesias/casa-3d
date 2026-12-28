@@ -122,7 +122,7 @@ describe("de la foto a la sala", () => {
 
   it("apoya la lámpara en la mesita y distingue la de techo, la de pie y el aplique", () => {
     const seen = [
-      boxAt("Nightstand", 1, 0.5, 0.5, 0.6),
+      boxAt("Table", 1, 0.5, 0.5, 0.6),
       boxAt("Lamp", 1, 0.4, 0.25, 0.5, 0.6),
       boxAt("Lamp", 2, 1, 0.4, 0.5, 2),
       boxAt("Lamp", 3.4, 0.6, 0.4, 1.6),
@@ -157,7 +157,7 @@ describe("de la foto a la sala", () => {
   });
 
   it("saca la mesa de centro de dentro del sofá", () => {
-    const seen = [boxAt("Coffee table", 2, 0.9, 1, 0.1, 0.4), boxAt("Couch", 2, 1, 2, 0.8)];
+    const seen = [boxAt("Table", 2, 0.9, 1, 0.08, 0.27), boxAt("Couch", 2, 1, 2, 0.8)];
     const { items } = buildDesign(view, suggestPieces(seen, wall), look);
     const [sofa, table] = ["sofa", "coffee-table"].map((id) => items.find((item) => item.id === id)!);
     const gap = table!.position[2] - footprint(table!).z - (sofa!.position[2] + footprint(sofa!).z);
@@ -165,10 +165,7 @@ describe("de la foto a la sala", () => {
   });
 
   it("coloca las otras formas de un mueble como a la básica", () => {
-    const seen = suggestPieces(
-      [boxAt("Couch", 2, 1, 2, 0.8), boxAt("Coffee table", 2, 0.9, 1, 0.1, 0.4)],
-      wall,
-    );
+    const seen = suggestPieces([boxAt("Couch", 2, 1, 2, 0.8), boxAt("Table", 2, 0.9, 1, 0.08, 0.27)], wall);
     const place = (sofa: string, table: string) =>
       buildDesign(
         view,
@@ -286,7 +283,7 @@ describe("un comedor", () => {
     const view = solveView(wallOf(shoot), image, 2.5)!;
     const pieces = suggestPieces(
       [
-        see(shoot, "Desk", [1.6, 1.5], [1.2, 0.75, 0.8], 0.4),
+        see(shoot, "Table", [1.6, 1.5], [1.2, 0.75, 0.8], 0.4),
         see(shoot, "Chair", [1.6, 2.1], CHAIR, 0.5),
         see(shoot, "Chair", [1.6, 0.9], CHAIR, 0.5),
       ],
@@ -308,7 +305,7 @@ describe("un comedor", () => {
       ...detection(label, xmin, 500, xmax, 700),
       score,
     });
-    const table = seen("Desk", 0.8, 100, 500);
+    const table = seen("Table", 0.8, 100, 500);
     const [sure, beside] = [seen("Chair", 0.7, 100, 200), seen("Chair", 0.32, 300, 400)];
     const [repeated, alone] = [seen("Chair", 0.32, 120, 220), seen("Chair", 0.32, 700, 800)];
     const lamp = seen("Lamp", 0.32, 300, 400);
@@ -349,8 +346,6 @@ describe("artículo desde una foto", () => {
     ["Couch", 200, 200, "armchair"],
     ["Bench", 160, 90, "sofa"],
     ["Bench", 200, 70, "bench"],
-    ["Stool", 60, 100, "bar-stool"],
-    ["Stool", 100, 80, "pouf"],
     ["Refrigerator", 60, 180, "fridge"],
     ["Toilet", 60, 90, "toilet"],
     ["Cabinet", 100, 220, "bookcase"],
