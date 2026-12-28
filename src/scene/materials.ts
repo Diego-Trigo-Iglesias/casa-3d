@@ -1,5 +1,6 @@
 import {
   CanvasTexture,
+  Color,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
@@ -7,6 +8,7 @@ import {
   Vector3,
 } from "three";
 import type { BufferGeometry, MeshStandardMaterialParameters, Texture } from "three";
+import type { Finish } from "../data/objects";
 import type { Covering } from "../design/design";
 
 /** Repeatable numbers: the same grain is drawn on every visit. */
@@ -154,6 +156,56 @@ const drawPile: Draw = (context, size, random) => {
   }
 };
 
+/** Uneven grain of leather: round bumps of every size, with fine creases between them. */
+const drawHide: Draw = (context, size, random) => {
+  context.fillStyle = grey(0.62);
+  context.fillRect(0, 0, size, size);
+  for (let i = 0; i < 5200; i++) {
+    const [x, y, radius] = [random() * size, random() * size, size * (0.007 + random() * 0.013)];
+    const tone = 0.82 + random() * 0.18;
+    // What sticks out on one side comes back on the other one.
+    for (const left of [x, x - size, x + size])
+      for (const top of [y, y - size, y + size]) {
+        if (left < -radius || left > size + radius || top < -radius || top > size + radius) continue;
+        const bump = context.createRadialGradient(left, top, radius * 0.4, left, top, radius);
+        bump.addColorStop(0, grey(tone));
+        bump.addColorStop(0.75, grey(tone * 0.93));
+        bump.addColorStop(1, grey(0.66));
+        context.fillStyle = bump;
+        context.beginPath();
+        context.arc(left, top, radius, 0, Math.PI * 2);
+        context.fill();
+      }
+  }
+};
+
+/** Veins that wander across the slab, some wide and faint and some thin and dark. */
+const drawVeins: Draw = (context, size, random) => {
+  context.fillStyle = grey(0.97);
+  context.fillRect(0, 0, size, size);
+  context.lineJoin = "round";
+  for (let vein = 0; vein < 26; vein++) {
+    const isThin = vein > 9;
+    context.lineWidth = isThin ? 0.7 + random() * 2 : size * (0.02 + random() * 0.05);
+    context.strokeStyle = `rgb(70 74 84 / ${isThin ? 0.25 + random() * 0.5 : 0.07})`;
+    context.filter = isThin ? "blur(0.6px)" : `blur(${size * 0.02}px)`;
+    const [left, top, phase] = [random() * size, random() * size, random() * 9];
+    const points = Array.from({ length: 30 }, (_, i) => {
+      const along = (i / 29 - 0.5) * size * 1.3;
+      const wave =
+        Math.sin(i * 0.4 + phase) * 0.05 + Math.sin(i * 1.3 + phase * 2) * 0.018 + random() * 0.012;
+      return [left + along * 0.75 + wave * size, top + along * 0.65 - wave * size] as const;
+    });
+    for (const x of [-size, 0, size])
+      for (const y of [-size, 0, size]) {
+        context.beginPath();
+        for (const point of points) context.lineTo(point[0] + x, point[1] + y);
+        context.stroke();
+      }
+  }
+  context.filter = "none";
+};
+
 /** Soft unevenness of a painted wall: coarse noise enlarged, repeated around so that the edges meet. */
 const drawPlaster: Draw = (context, size, random) => {
   for (const cells of [12, 48, 160]) {
@@ -192,6 +244,8 @@ const planks = shared(1.44, drawPlanks);
 const tiles = shared(1.2, drawTiles);
 const pile = shared(0.5, drawPile);
 const plaster = shared(1.6, drawPlaster);
+const hide = shared(0.2, drawHide);
+const veins = shared(1.1, drawVeins);
 
 const boards = shared(1.12, drawBoards);
 const stones = shared(1.2, drawBlocks(2, 4, 0.45, [0.72, 0.95], 12));
@@ -243,6 +297,26 @@ export const wood = (color: string) =>
 
 export const plain = (color: string, roughness: number, metalness = 0) =>
   new MeshStandardMaterial({ color, roughness, metalness });
+
+/** What the main part of a piece is made of. */
+export const finishes: Record<Finish, (color: string) => MeshStandardMaterial> = {
+  fabric: cloth,
+  // It shines at the edges, where the pile is seen from the side.
+  velvet: (color) =>
+    new MeshPhysicalMaterial({
+      color,
+      roughness: 0.9,
+      sheen: 1,
+      sheenColor: new Color(color).lerp(new Color("#ffffff"), 0.35),
+      sheenRoughness: 0.35,
+    }),
+  leather: (color) => new MeshStandardMaterial({ ...hide(), color, roughness: 0.4, bumpScale: 0.35 }),
+  wood,
+  lacquer: (color) => plain(color, 0.22),
+  marble: (color) => new MeshStandardMaterial({ map: veins().map, color, roughness: 0.12 }),
+  glass: (color) =>
+    Object.assign(plain(color, 0.04), { transparent: true, opacity: 0.38, depthWrite: false }),
+};
 
 /**
  * Texture coordinates in metres, projected from the side that each triangle faces, so that the

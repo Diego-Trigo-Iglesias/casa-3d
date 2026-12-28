@@ -16,6 +16,21 @@ export type Category = keyof typeof CATEGORIES;
 /** What holds the piece: it decides where it can be moved. */
 export type Mount = "floor" | "surface" | "wall" | "ceiling";
 
+/** What the main part of a piece can be made of. */
+export const FINISHES = {
+  fabric: "Tela",
+  velvet: "Terciopelo",
+  leather: "Piel",
+  wood: "Madera",
+  lacquer: "Lacado",
+  marble: "Mármol",
+  glass: "Cristal",
+} as const;
+export type Finish = keyof typeof FINISHES;
+const UPHOLSTERY: Finish[] = ["fabric", "velvet", "leather"];
+const TOPS: Finish[] = ["wood", "lacquer", "marble", "glass"];
+const FRONTS: Finish[] = ["wood", "lacquer"];
+
 export interface Light {
   power: number;
   angle: number;
@@ -64,6 +79,8 @@ export interface CustomObject extends CatalogBase {
   max: Vec3;
   colors: string[];
   colorNames: string[];
+  /** For the part with the first colour. The first one is the usual. */
+  finishes?: Finish[];
 }
 
 export const objects: HomeObject[] = [
@@ -342,6 +359,7 @@ export const customObjects: CustomObject[] = [
     max: [3.4, 1.1, 1.15],
     colors: ["#8b8f8c", "#4a3a2e"],
     colorNames: ["Tapizado", "Patas"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "chester",
@@ -354,6 +372,7 @@ export const customObjects: CustomObject[] = [
     max: [2.8, 0.95, 1.1],
     colors: ["#7a4428", "#4a3a2e"],
     colorNames: ["Tapizado", "Patas"],
+    finishes: ["leather", "velvet", "fabric"],
   },
   {
     id: "chaise-right",
@@ -366,6 +385,7 @@ export const customObjects: CustomObject[] = [
     max: [3.8, 1.1, 2.1],
     colors: ["#a9a59c", "#4a3a2e"],
     colorNames: ["Tapizado", "Patas"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "chaise-left",
@@ -378,6 +398,7 @@ export const customObjects: CustomObject[] = [
     max: [3.8, 1.1, 2.1],
     colors: ["#a9a59c", "#4a3a2e"],
     colorNames: ["Tapizado", "Patas"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "armchair",
@@ -389,6 +410,7 @@ export const customObjects: CustomObject[] = [
     max: [1.2, 1.15, 1.1],
     colors: ["#7d8a78", "#4a3a2e"],
     colorNames: ["Tapizado", "Patas"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "swivel-armchair",
@@ -401,6 +423,7 @@ export const customObjects: CustomObject[] = [
     max: [1.1, 1.2, 1.05],
     colors: ["#b5653f", "#b9b9b6"],
     colorNames: ["Tapizado", "Pie"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "wing-chair",
@@ -413,6 +436,7 @@ export const customObjects: CustomObject[] = [
     max: [0.98, 1.3, 1],
     colors: ["#4f6b57", "#4a3a2e"],
     colorNames: ["Tapizado", "Patas"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "chair",
@@ -424,6 +448,7 @@ export const customObjects: CustomObject[] = [
     max: [0.65, 1.2, 0.65],
     colors: ["#b9ab97", "#8a6a4d"],
     colorNames: ["Asiento", "Madera"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "wood-chair",
@@ -460,6 +485,7 @@ export const customObjects: CustomObject[] = [
     max: [0.75, 1.35, 0.75],
     colors: ["#4b5560", "#26282a"],
     colorNames: ["Tapizado", "Estructura"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "bar-stool",
@@ -473,6 +499,7 @@ export const customObjects: CustomObject[] = [
     max: [0.55, 0.85, 0.55],
     colors: ["#6f7f74", "#8a6a4d"],
     colorNames: ["Asiento", "Patas"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "pouf",
@@ -484,6 +511,7 @@ export const customObjects: CustomObject[] = [
     max: [1.6, 0.55, 0.9],
     colors: ["#a58d73", "#4a3a2e"],
     colorNames: ["Tapizado", "Patas"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "bench",
@@ -496,6 +524,7 @@ export const customObjects: CustomObject[] = [
     max: [2.2, 0.55, 0.55],
     colors: ["#b9ab97", "#8a6a4d"],
     colorNames: ["Asiento", "Patas"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "bed",
@@ -554,6 +583,7 @@ export const customObjects: CustomObject[] = [
     max: [2.8, 0.95, 1.3],
     colors: ["#a98259", "#8a6a4d"],
     colorNames: ["Tablero", "Patas"],
+    finishes: TOPS,
   },
   {
     id: "round-table",
@@ -567,6 +597,7 @@ export const customObjects: CustomObject[] = [
     max: [1.6, 0.95, 1.6],
     colors: ["#a98259", "#ebe8e2"],
     colorNames: ["Tablero", "Pie"],
+    finishes: TOPS,
   },
   {
     id: "desk",
@@ -579,6 +610,7 @@ export const customObjects: CustomObject[] = [
     max: [2, 0.85, 0.9],
     colors: ["#a98259", "#ece8e0"],
     colorNames: ["Tablero", "Estructura"],
+    finishes: TOPS,
   },
   {
     id: "coffee-table",
@@ -590,6 +622,7 @@ export const customObjects: CustomObject[] = [
     max: [1.6, 0.55, 1.1],
     colors: ["#a98259", "#8a6a4d"],
     colorNames: ["Tablero", "Patas"],
+    finishes: TOPS,
   },
   {
     id: "round-coffee-table",
@@ -603,6 +636,7 @@ export const customObjects: CustomObject[] = [
     max: [1.3, 0.6, 1.3],
     colors: ["#a98259", "#8a6a4d"],
     colorNames: ["Tablero", "Patas"],
+    finishes: TOPS,
   },
   {
     id: "nightstand",
@@ -614,6 +648,7 @@ export const customObjects: CustomObject[] = [
     max: [0.75, 0.75, 0.55],
     colors: ["#cbb393", "#8a6a4d"],
     colorNames: ["Cajones", "Estructura"],
+    finishes: FRONTS,
   },
   {
     id: "drawers",
@@ -625,6 +660,7 @@ export const customObjects: CustomObject[] = [
     max: [2.2, 1.4, 0.6],
     colors: ["#cbb393", "#8a6a4d"],
     colorNames: ["Cajones", "Estructura"],
+    finishes: FRONTS,
   },
   {
     id: "sideboard",
@@ -636,6 +672,7 @@ export const customObjects: CustomObject[] = [
     max: [3, 0.9, 0.6],
     colors: ["#cbb393", "#8a6a4d"],
     colorNames: ["Puertas", "Estructura"],
+    finishes: FRONTS,
   },
   {
     id: "bookcase",
@@ -647,6 +684,7 @@ export const customObjects: CustomObject[] = [
     max: [3.2, 2.6, 0.5],
     colors: ["#cbb393", "#e6dccb"],
     colorNames: ["Baldas", "Fondo"],
+    finishes: FRONTS,
   },
   {
     id: "display-cabinet",
@@ -671,6 +709,7 @@ export const customObjects: CustomObject[] = [
     max: [2.6, 2.3, 0.5],
     colors: ["#ece8e0", "#dcd6ca"],
     colorNames: ["Baldas", "Fondo"],
+    finishes: FRONTS,
   },
   {
     id: "wall-shelf",
@@ -682,6 +721,7 @@ export const customObjects: CustomObject[] = [
     max: [2.4, 0.25, 0.35],
     colors: ["#cbb393", "#2b2826"],
     colorNames: ["Balda", "Soportes"],
+    finishes: FRONTS,
     holds: true,
   },
   {
@@ -694,6 +734,7 @@ export const customObjects: CustomObject[] = [
     max: [4, 3, 0.8],
     colors: ["#ece7dd", "#d8d1c4"],
     colorNames: ["Puertas", "Estructura"],
+    finishes: FRONTS,
   },
   {
     id: "coat-rack",

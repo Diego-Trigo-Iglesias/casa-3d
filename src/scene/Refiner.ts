@@ -1,5 +1,5 @@
 import {
-  AgXToneMapping,
+  NeutralToneMapping,
   HalfFloatType,
   Mesh,
   NoBlending,
@@ -67,10 +67,6 @@ export class Refiner {
         float vignette = 1.0 - dot(fromCentre, fromCentre) * 0.35;
         gl_FragColor = vec4(texture2D(image, vUv).rgb * vignette, 1.0);
         #include <tonemapping_fragment>
-        // AgX is flat on purpose: bring back some contrast and colour.
-        vec3 graded = pow(gl_FragColor.rgb, vec3(1.18)) * 1.06;
-        float luma = dot(graded, vec3(0.2126, 0.7152, 0.0722));
-        gl_FragColor.rgb = clamp(mix(vec3(luma), graded, 1.12), 0.0, 1.0);
         #include <colorspace_fragment>
       }
     `,
@@ -80,7 +76,7 @@ export class Refiner {
   });
 
   constructor(private renderer: WebGLRenderer) {
-    renderer.toneMapping = AgXToneMapping;
+    renderer.toneMapping = NeutralToneMapping;
     // They compile while the furniture loads, instead of stopping the first image.
     for (const [material, target] of [
       [this.average, this.averageTarget],

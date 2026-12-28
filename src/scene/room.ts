@@ -106,7 +106,7 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
     back: { x: 0, z: ROOM.back, turn: -Math.PI / 2 },
   };
 
-  const relief = { bumpMap: plasterBump(), bumpScale: 0.5, roughness: 0.92 };
+  const relief = { bumpMap: plasterBump(), bumpScale: 0.18, roughness: 0.92 };
 
   const group = new Group();
   const shell: Mesh[] = [];

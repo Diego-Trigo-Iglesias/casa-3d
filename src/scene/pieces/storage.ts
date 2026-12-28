@@ -19,10 +19,9 @@ const cabinet =
     isDoor?: boolean;
   }): Builder =>
   (workshop) => {
-    const { size, colors, box } = workshop;
+    const { size, colors, main: front, box } = workshop;
     const [width, height, depth] = size;
     const body = wood(colors[1]!);
-    const front = wood(colors[0]!);
     const metal = plain(METAL, 0.35, 0.7);
     legs(workshop, foot, 0.04, body);
     box([width, height - foot, depth - 0.02], [0, (height + foot) / 2, -0.01], body);
@@ -48,8 +47,7 @@ const cabinet =
     }
   };
 
-const bookcase: Builder = ({ size: [width, height, depth], colors, box }) => {
-  const boards = wood(colors[0]!);
+const bookcase: Builder = ({ size: [width, height, depth], colors, main: boards, box }) => {
   const thickness = 0.022;
   for (const side of SIDES)
     box([thickness, height, depth], [(side * (width - thickness)) / 2, height / 2, 0], boards);
@@ -70,10 +68,9 @@ const bookcase: Builder = ({ size: [width, height, depth], colors, box }) => {
 
 /** Bookcase with glass doors. */
 const displayCabinet: Builder = (workshop) => {
-  const { size, colors, box } = workshop;
+  const { size, main: frame, box } = workshop;
   const [width, height, depth] = size;
   bookcase({ ...workshop, size: [width, height, depth - 0.02] });
-  const frame = wood(colors[0]!);
   const doors = Math.max(1, Math.round(width / 0.5));
   const wide = width / doors;
   const border = 0.045;
@@ -104,8 +101,7 @@ const displayCabinet: Builder = (workshop) => {
 };
 
 /** Open shelves in squares. */
-const cubeShelf: Builder = ({ size: [width, height, depth], colors, box }) => {
-  const boards = wood(colors[0]!);
+const cubeShelf: Builder = ({ size: [width, height, depth], colors, main: boards, box }) => {
   const thickness = 0.034;
   const columns = Math.max(1, Math.round(width / 0.38));
   const rows = Math.max(1, Math.round(height / 0.38));
@@ -121,15 +117,14 @@ const cubeShelf: Builder = ({ size: [width, height, depth], colors, box }) => {
 };
 
 /** Board on the wall, with its two brackets. */
-const wallShelf: Builder = ({ size: [width, height, depth], colors, box }) => {
-  box([width, 0.03, depth], [0, height - 0.015, 0], wood(colors[0]!));
+const wallShelf: Builder = ({ size: [width, height, depth], colors, main, box }) => {
+  box([width, 0.03, depth], [0, height - 0.015, 0], main);
   const metal = plain(colors[1]!, 0.4, 0.6);
   for (const side of SIDES)
     box([0.022, height - 0.03, depth * 0.8], [side * width * 0.36, (height - 0.03) / 2, -depth * 0.1], metal);
 };
 
-const coatRack: Builder = ({ size: [width, height, depth], colors, part }) => {
-  const frame = wood(colors[0]!);
+const coatRack: Builder = ({ size: [width, height, depth], main: frame, part }) => {
   part(new CylinderGeometry(0.018, 0.022, height, 20), [0, height / 2, 0], frame);
   part(disc(width * 0.8, 0.03, depth * 0.8, 0.012), [0, 0, 0], frame);
   part(new SphereGeometry(0.028, 20, 14), [0, height - 0.028, 0], frame);

@@ -1,5 +1,7 @@
 import {
+  BoxGeometry,
   CatmullRomCurve3,
+  Float32BufferAttribute,
   LatheGeometry,
   PlaneGeometry,
   SplineCurve,
@@ -7,6 +9,7 @@ import {
   Vector2,
   Vector3,
 } from "three";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BufferGeometry } from "three";
 import type { Vec3 } from "../data/objects";
 
@@ -38,6 +41,65 @@ export const disc = (width: number, height: number, depth: number, edge: number)
     new Vector2(0, height),
   ];
   return new LatheGeometry(profile, 56).scale(1, 1, depth / width);
+};
+
+/**
+ * Cushion with round edges, fuller in the middle, and with piping around its upper face. It is centred,
+ * and faces up.
+ */
+export const cushion = ([width, height, depth]: Vec3, radius: number): BufferGeometry => {
+  const half = [width / 2, height / 2, depth / 2] as const;
+  const PUFF = Math.min(0.022, height * 0.14);
+  const STEPS = 14;
+  const box = new BoxGeometry(2, 2, 2, STEPS, 6, STEPS);
+  box.deleteAttribute("normal");
+  box.deleteAttribute("uv");
+  const body = mergeVertices(box);
+  box.dispose();
+  const position = body.attributes.position!;
+  const point = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    // Closer together next to the edges, which are the part that bends.
+    const place = point
+      .fromBufferAttribute(position, i)
+      .toArray()
+      .map((t) => Math.sin((t * Math.PI) / 2));
+    const inner = place.map((t, axis) =>
+      Math.max(-1, Math.min(1, (t * half[axis]!) / (half[axis]! - radius))),
+    );
+    const core = inner.map((t, axis) => t * (half[axis]! - radius)) as Vec3;
+    const out = new Vector3(...(place.map((t, axis) => t * half[axis]! - core[axis]!) as Vec3));
+    const [x, , z] = place as Vec3;
+    const puff = PUFF * (1 - x ** 4) * (1 - z ** 4) * Math.sign(core[1]);
+    position.setXYZ(
+      i,
+      ...out
+        .setLength(radius)
+        .add(new Vector3(...core))
+        .toArray(),
+    );
+    position.setY(i, position.getY(i) + puff);
+  }
+  body.computeVertexNormals();
+  body.setAttribute("uv", new Float32BufferAttribute(position.count * 2, 2));
+
+  // On the bend of the upper edge.
+  const inset = radius * (1 - Math.SQRT1_2);
+  const [right, front] = [width / 2 - inset, depth / 2 - inset];
+  const corner = radius * 0.8;
+  const line = [0, 1, 2, 3].flatMap((quarter) =>
+    [0, 1, 2, 3, 4].map((step) => {
+      const angle = ((quarter + step / 4) * Math.PI) / 2;
+      const [x, z] = [quarter === 0 || quarter === 3 ? 1 : -1, quarter < 2 ? 1 : -1];
+      return new Vector3(
+        x * (right - corner) + Math.cos(angle) * corner,
+        height / 2 - inset,
+        z * (front - corner) + Math.sin(angle) * corner,
+      );
+    }),
+  );
+  const piping = new TubeGeometry(new CatmullRomCurve3(line, true, "centripetal"), 96, 0.0055, 6, true);
+  return mergeGeometries([body.toNonIndexed(), piping.toNonIndexed()]);
 };
 
 /** Distance between the buttons of a padded back. */

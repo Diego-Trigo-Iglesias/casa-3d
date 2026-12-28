@@ -34,6 +34,15 @@ describe("cambiar de forma", () => {
     expect(swapPiece(table, "round-table").size).toEqual([1.2, 0.75, 1.2]);
   });
 
+  it("conserva el material si el otro mueble puede tenerlo", () => {
+    const leather = createItem("sofa", [0, 0, 0], { finish: "leather" });
+    expect(swapPiece(leather, "chester").finish).toBe("leather");
+    const marble = createItem("coffee-table", [0, 0, 0], { finish: "marble" });
+    expect(swapPiece(marble, "nightstand").finish).toBeUndefined();
+    expect(parseDesign(JSON.stringify(withItems(leather)))).not.toBeNull();
+    expect(parseDesign(JSON.stringify(withItems({ ...leather, finish: "marble" })))).toBeNull();
+  });
+
   it("empieza de nuevo con un mueble distinto o un modelo escaneado", () => {
     const bookcase = createItem("bookcase", [0, 0, 0]);
     expect(swapPiece(sofa, "bookcase")).toMatchObject({ size: bookcase.size, colors: bookcase.colors });

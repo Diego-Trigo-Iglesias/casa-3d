@@ -22,27 +22,27 @@ interface Mood {
   lamps: number;
   /** Radiance of the soft light that fills the room. */
   ambient: [color: string, intensity: number];
-  /** Weight of the light probe while moving, and while refining (when `ambient` also adds light). */
-  probe: [moving: number, refining: number];
+  /** Weight of the bounced light while moving, and while refining (when `ambient` also adds light). */
+  bounce: [moving: number, refining: number];
   exposure: number;
 }
 
 const MOODS: Record<TimeOfDay, Mood> = {
   day: {
-    sky: ["#dcebff", 9],
-    sun: ["#ffe9cf", 11],
+    sky: ["#e6f0ff", 7],
+    sun: ["#fff1e0", 9],
     lamps: 0,
     ambient: ["#f3f1ee", 0.42],
-    probe: [1.9, 1.05],
-    exposure: 1.75,
+    bounce: [1.9, 1.05],
+    exposure: 1.5,
   },
   night: {
     sky: ["#101a2e", 0.6],
     sun: ["#8fb0ff", 0.25],
     lamps: 1,
-    ambient: ["#ffd2a6", 0.05],
-    probe: [1.5, 1],
-    exposure: 1.25,
+    ambient: ["#fff0e2", 0.05],
+    bounce: [1.5, 1],
+    exposure: 2.3,
   },
 };
 
@@ -93,7 +93,7 @@ export const createLighting = (shadowSize: number) => {
 
   const bulbMaterial = new MeshBasicMaterial();
   const slots = Array.from({ length: MAX_LAMPS }, () => {
-    const spot = new SpotLight("#ffc890", 0, 0, 1, 0.6, 2);
+    const spot = new SpotLight("#fff0e2", 0, 0, 1, 0.6, 2);
     spot.shadow.camera.near = 0.05;
     spot.shadow.normalBias = 0.01;
     const bulb = new Mesh(new SphereGeometry(0.045, 24, 16), bulbMaterial);
@@ -191,14 +191,14 @@ export const createLighting = (shadowSize: number) => {
       isPreviewReady = false;
       mood = MOODS[time];
       room?.setSky(new Color(mood.sky[0]), mood.sky[1]);
-      bulbMaterial.color.set("#ffd9ad").multiplyScalar(mood.lamps ? 14 : 0.6);
+      bulbMaterial.color.set("#fff0dc").multiplyScalar(mood.lamps ? 14 : 0.6);
     },
     get exposure() {
       return mood.exposure;
     },
-    get probe() {
+    get bounce() {
       // The window is always the same size: in a larger room its light is spread thinner.
-      return { moving: mood.probe[0] * spread ** 2, refining: mood.probe[1] };
+      return { moving: mood.bounce[0] * spread ** 2, refining: mood.bounce[1] };
     },
     /** One light position per source: what is drawn while the camera moves. */
     preview() {
