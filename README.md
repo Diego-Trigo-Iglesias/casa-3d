@@ -15,26 +15,34 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 ## What you can do
 
-**Start from a photo.** Choose a picture of your room, empty or furnished. Casa 3D looks for the back wall and suggests its four corners, which you can correct. Then it finds the furniture, works out where it stands and how big it is, and builds each piece with those measurements and the colours of the photo. Pictures on the wall keep their image, and chairs are lined up with their table and face it. If something is missed, you point it out by drawing a box on the photo. If the photo is of a corner, a button looks for the edge between the two walls. Before creating the room you choose what to keep, or leave it empty to decorate it from scratch.
+**Start from a photo.** Choose a picture of your room, empty or furnished. Casa 3D looks for the back wall and suggests its four corners, which you can correct. Then it finds the furniture, the doors and the windows, works out where they are and how big they are, and builds each one with those measurements and the colours of the photo. The floor and the walls take their colour too. Pictures and rugs keep their image, and chairs are lined up with their table and face it. If something is missed, you point it out by drawing a box on the photo. If the photo is of a corner, a button looks for the edge between the two walls. Before creating the room you choose what to keep, or leave it empty to decorate it from scratch.
 
 **Decorate it.**
 
-- Add any of 62 pieces for the living room, bedroom, kitchen, bathroom and decoration, with a search box, and adjust their size and colours.
+- Add any of 66 pieces for the living room, bedroom, kitchen, bathroom and decoration, with a search box, and adjust their size, colours and material: fabric, velvet, leather, wood, lacquer, marble or glass.
+- Place doors and windows: they open their hole in the wall, carry their curtains and decide where the sun comes in.
 - Drag, rotate, duplicate and remove. What stands on a table or a shelf moves with it.
 - Swap a sofa, a chair or a table for another of its shapes without losing its colour or size.
 - Put your own image on a rug or a picture.
 - Start with an empty room made to measure and give each wall its own colour and finish: paint, wood, stone or brick.
 - Add an article from its photo: Casa 3D suggests what it is, lets you pick the closest shape, takes its colours and builds the piece with the measurements you give.
 - Keep those articles in "Mis artículos" to use them in other rooms.
-- Change the floor, the size of the room and the wall with the window.
+- Change the floor and the size of the room.
 - Switch between the 3D view, the floor plan, day and night.
-- Undo and redo, download a picture, or export the project to a file. The room is also saved in the browser.
+- Keep several rooms, which stay in the browser, and work offline after the first visit.
+- Undo and redo, and take a copy of everything to another computer.
+
+**Know if it fits.** "¿Cabe?" checks the room on every change: furniture that collides, doors that hit something, wardrobes with no space in front, covered windows and pieces you cannot reach from the door through a 60 cm passage.
+
+**Make it to measure.** The fitted wardrobe is divided into modules with rails, shelves or drawers, and has hinged doors, sliding doors or none. The price changes as you design it, with the rates of each workshop, and the quote can be printed or saved as a PDF.
+
+![A fitted wardrobe: it opens, gains a module, changes to sliding doors and is seen at night](docs/demo.gif)
+
+**Show it.** Compare the photo with the room from the same viewpoint, share a link that carries the room inside, download a picture or the 3D model (GLB), and see a piece at home through the camera of your phone.
 
 ![The same room as a floor plan](docs/plan.jpg)
 
 **Look at the example room.** It has 20 scanned objects to see up close, textured, as clay or as a wireframe. Each one has its own link, for example [`#chess-set`](https://diego-trigo-iglesias.github.io/casa-3d/#chess-set).
-
-![Orbiting the living room, inspecting the chess set as clay and wireframe, then switching to night](docs/demo.gif)
 
 | Day                                                                                    | Night                                                                       |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -48,18 +56,20 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 1. The back wall is found as the outline that best follows the changes of colour in the photo, ignoring what the furniture hides. In a photo of a corner it looks for the edge, and the angle of the camera decides how the four seams leave it. See `src/photo/corners.ts`.
 2. The four corners give the position of the camera and the width of the wall, from the height of the ceiling. When whole chairs are in view, their size, which hardly varies, also gives the height of the ceiling and the tilt of the camera. See `src/photo/geometry.ts` and `src/photo/suggest.ts`.
-3. A detector runs apart, without holding up the page, and returns a box for each piece of furniture. It looks at the whole photo and then at the lower part in two halves, so as not to miss what is far away. The three views are analysed at once, in two or three threads. See `src/photo/detector.worker.ts`.
-4. Each box is projected onto the floor or the wall to get its place and its size in metres. Tables and chairs are placed by their height when their legs are hidden (`src/photo/suggest.ts`), and finally lined up with each other (`src/photo/arrange.ts`).
+3. A detector runs apart, without holding up the page, and returns the outline of each piece of furniture, the floor and the walls in a single pass. The outline says where to read the colours and which part of the photo is a rug. See `src/photo/detector.worker.ts` and `src/photo/segments.ts`.
+4. Each outline is projected onto the floor or the wall to get its place and its size in metres. Tables and chairs are placed by their height when their legs are hidden (`src/photo/suggest.ts`), and finally lined up with each other (`src/photo/arrange.ts`).
 
 **From an article to a piece.** When the background of the photo is plain, the article is separated from it to read its colours and proportions (`src/photo/image.ts` and `src/photo/dress.ts`). The same detector suggests the type and you confirm it.
 
 **Furniture.** The pieces are generated by code, not downloaded: `src/scene/pieces/` builds the shapes and `src/scene/materials.ts` draws the wood, fabric, tiles and plaster.
 
-**Light.** While something moves, the scene is drawn once per frame. When it stops, it is drawn up to 96 more times (48 on touch devices) and averaged. Each sample moves the lights within their real size and shifts the camera by less than a pixel. The average gives soft shadows, ambient occlusion and clean edges. The light that bounces around the room is captured in an environment map, in two passes.
+**Light.** While something moves, the scene is drawn once per frame. When it stops, it is drawn up to 96 more times (48 on touch devices) and averaged. Each sample moves the lights within their real size and shifts the camera by less than a pixel. The average gives soft shadows, ambient occlusion and clean edges. The light that bounces is measured in a grid of points across the room, so a coloured wall tints what is near it. The sun comes in through the largest window, and without windows the lamps are on.
+
+**Checks and price.** They are calculations apart from the drawing, with their own tests: `src/design/fit.ts` walks the free floor from the doors with the width of a person, and `src/design/quote.ts` gives both the parts of the wardrobe and their price, so that what you see and what you pay match.
 
 **Speed.**
 
-- The first visit downloads about 230 KB. The detector (up to 36 MB) loads only with the first photo, and the models of the example room (11 MB) only when it is opened.
+- The first visit downloads about 250 KB. The detector (about 30 MB) loads only with the first photo, and the models of the example room (11 MB) only when it is opened.
 - The app measures the refresh rate of the screen and waits for the graphics card before giving it more work, so that the page always responds (`src/scene/Pace.ts`).
 - Resolution drops on its own while moving if the device cannot keep up. The still image only gives some up when it would take more than about 4 seconds, and the downloaded one keeps all of it.
 - Shadows are redrawn only when something changes, and each material of a piece is a single draw call.
@@ -68,7 +78,7 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 ## Privacy
 
-There is no server, account or analytics. The detector is served with the site, so the page does not contact any other. Photos and projects stay in your browser.
+There is no server, account or analytics. The detector is served with the site, and the page is blocked from connecting to any other (`Content-Security-Policy`). A shared link carries the room written inside, without your photos. More in the [legal notice and privacy policy](https://diego-trigo-iglesias.github.io/casa-3d/legal.html) (in Spanish). Photos and projects stay in your browser.
 
 ## Limits
 
@@ -76,7 +86,9 @@ There is no server, account or analytics. The detector is served with the site, 
 - It works best with a photo taken from the front, with the back wall and the floor visible. The measurements are estimates that depend on the height of the ceiling; you can correct them.
 - The suggested corners are most accurate in rooms seen from the front. With many windows, sloping ceilings or a wall that is almost hidden, you need to place them by hand.
 - An article created from its photo is a similar piece, not a copy: it keeps the type, the colours and the measurements, not the details of its design.
-- Rooms are rectangular and have one window, on the wall you choose. The colour of the walls is read from the photo, but not their windows, doors or finish, which you choose.
+- Rooms are rectangular. The colour of the walls is read from the photo, but not their finish, which you choose. A small window may come out as a picture.
+- "¿Cabe?" uses common measurements and does not replace building rules. The initial rates are an example, and a quote needs someone to measure at home.
+- Seeing a piece through the camera needs an iPhone, an iPad or an Android phone with ARCore.
 - A photo of a corner only works on its own when the edge is clear. Otherwise the app says so and you place the points.
 - Only the first three lamps give light.
 
@@ -103,7 +115,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/Diego-Trigo-Igle
 ## Credits
 
 - 3D drawing: [Three.js](https://threejs.org) (MIT).
-- Detector: [D-FINE](https://github.com/Peterande/D-FINE) trained with Objects365, in the [ONNX version](https://huggingface.co/onnx-community/dfine_s_obj365-ONNX) (Apache 2.0), run with [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
+- Detector: [EoMT-S](https://huggingface.co/tue-mps/coco_panoptic_eomt_small_640_2x) (MIT), based on DINOv2 (Apache 2.0) and trained with COCO, converted to 8 bits with `scripts/build-detector.mjs` and run with [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
 - The example room uses models and a floor from [Poly Haven](https://polyhaven.com), under [CC0](https://creativecommons.org/publicdomain/zero/1.0/), compressed for the web:
 
 | Object          | Model                                                                          | Author                                   |

@@ -48,12 +48,19 @@ const takeLink = async () => {
   if (!shared) notify("Ese enlace está incompleto. Pide que te lo envíen otra vez.");
   return shared;
 };
-const last = await rooms.load();
-const shared = await takeLink();
-const saved = shared ? await rooms.add(shared.design, shared.name || undefined) : last;
-// Links to an object need the room that has it.
-const example = findObject(location.hash.slice(1)) ? salon : studio;
-let history = new History(saved?.design ?? example);
+/** The browser can take seconds to open its storage: the scene is prepared meanwhile. */
+const loading = rooms.load();
+let history = new History(studio);
+/** Returns whether the person already had a room, or came with a link to one. */
+const openLast = async () => {
+  const last = await loading;
+  const shared = await takeLink();
+  const saved = shared ? await rooms.add(shared.design, shared.name || undefined) : last;
+  // Links to an object need the room that has it.
+  const example = findObject(location.hash.slice(1)) ? salon : studio;
+  history = new History(saved?.design ?? example);
+  return saved !== null;
+};
 
 let stage: Stage | null = null;
 let editor: ReturnType<typeof createEditor> | null = null;
@@ -257,6 +264,9 @@ const showWithoutScene = () => {
 };
 
 const start = async () => {
+  let hasRoom = false;
+  // Nothing can be changed until it is known what there was.
+  body.inert = true;
   try {
     stage = new Stage(get<HTMLCanvasElement>("scene"), {
       progress: (loaded, total) => {
@@ -267,7 +277,7 @@ const start = async () => {
       ready: () => {
         body.dataset.state = "ready";
         update();
-        if (!saved && !location.hash) openStart();
+        if (!hasRoom && !location.hash) openStart();
       },
       select: (uid) => {
         if (isDecorating) return editor?.select(uid);
@@ -287,9 +297,12 @@ const start = async () => {
     });
   } catch (error) {
     console.warn("[casa-3d] WebGL no está disponible", error);
+    body.inert = false;
     showWithoutScene();
     return;
   }
+  hasRoom = await openLast();
+  body.inert = false;
   editor = createEditor({ stage, design: () => history.current, roomName: rooms.name, commit, notify });
   await render();
 };

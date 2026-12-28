@@ -183,7 +183,8 @@ export class Stage {
         // The design may have changed while this was loading.
         const latest = this.design.items.find(({ uid }) => uid === item.uid);
         if (!latest || shapeOf(latest) !== shapeOf(item)) return disposeModel(model);
-        await this.compile(model.root);
+        // The first ones are prepared together with the room.
+        if (this.isReady) await this.compile(model.root);
         const placed = this.design.items.find(({ uid }) => uid === item.uid);
         if (!placed || shapeOf(placed) !== shapeOf(item)) return disposeModel(model);
         this.drop(item.uid);

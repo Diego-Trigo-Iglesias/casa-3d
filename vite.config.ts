@@ -43,5 +43,5 @@ const offline = (): Plugin => ({
 export default defineConfig({
   base: "/casa-3d/",
   plugins: [offline()],
-  build: { target: "es2023", chunkSizeWarningLimit: 850 },
+  build: { target: "es2023", chunkSizeWarningLimit: 900 },
 });
