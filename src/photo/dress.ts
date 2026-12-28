@@ -56,7 +56,7 @@ export const dress = (
   const { id, box, has } = suggestion;
   if (id === "picture") return { ...suggestion, image: crop(photo, box) };
   const piece = customObjects.find((custom) => custom.id === id)!;
-  if (!piece.colors.length || id === "mirror") return suggestion;
+  if (!piece.colors.length || id === "mirror" || piece.opening === "glass") return suggestion;
   const [width, height] = [box.xmax - box.xmin, box.ymax - box.ymin];
   const read = ({ top, bottom }: { top: number; bottom: number }, margin: number) =>
     colorOf(
@@ -74,7 +74,8 @@ export const dress = (
   const isCut = kind === "table" && box.ymax > pixels.height * 0.985;
   const color = read(
     isCut ? { top: 0.35, bottom: 0.85 } : (COLOR_AREAS[kind] ?? { top: 0.25, bottom: 0.75 }),
-    0.2,
+    // Curtains are at the sides of their box.
+    id === "curtain" ? 0 : 0.2,
   );
   if (!color) return suggestion;
   if (id === "rug" && view && has) {

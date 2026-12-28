@@ -6,6 +6,7 @@ import {
   Group,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
@@ -146,6 +147,7 @@ const build = (item: Item, builder: (workshop: Workshop) => void) => {
     parts.set(material, [...(parts.get(material) ?? []), placed]);
   };
   const glowing = new Map<Material, string>();
+  const outside = new MeshBasicMaterial();
   const usual = (findPiece(item.id) as CustomObject).finishes?.[0];
   builder({
     size: item.size!,
@@ -162,11 +164,13 @@ const build = (item: Item, builder: (workshop: Workshop) => void) => {
       glowing.set(material, color);
       part(geometry, position, material);
     },
+    sky: (geometry, position) => part(geometry, position, outside),
   });
   return [...parts].map(([material, geometries]) => {
     const mesh = new Mesh(mergeGeometries(geometries), material);
     for (const geometry of geometries) geometry.dispose();
     mesh.userData.glow = glowing.get(material);
+    mesh.userData.isSky = material === outside;
     return mesh;
   });
 };
@@ -178,7 +182,7 @@ export const createDecor = async (item: Item): Promise<Group> => {
   for (const mesh of meshes) {
     mesh.receiveShadow = true;
     // Glass lets the light through.
-    mesh.castShadow = !(mesh.material as Material).transparent;
+    mesh.castShadow = !(mesh.material as Material).transparent && !mesh.userData.isSky;
   }
   return new Group().add(...meshes);
 };

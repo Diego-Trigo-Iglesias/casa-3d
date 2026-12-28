@@ -1,5 +1,6 @@
 import { customObjects } from "../src/data/objects";
-import { paintAll } from "../src/design/design";
+import { paintAll, sizeOf } from "../src/design/design";
+import { isWindow } from "../src/design/openings";
 import { describe, expect, it } from "bun:test";
 import { footprint, roomBounds } from "../src/design/placement";
 import { findCorner, findWall } from "../src/photo/corners";
@@ -7,7 +8,7 @@ import { hitPlane, levelQuad, solveView } from "../src/photo/geometry";
 import type { Point, Quad } from "../src/photo/geometry";
 import { colorOf, findSubject } from "../src/photo/image";
 import {
-  buildDesign,
+  buildDesign as buildRoom,
   findEye,
   guessCeiling,
   guessPieces,
@@ -15,9 +16,14 @@ import {
   suggestSize,
   trust,
 } from "../src/photo/suggest";
-import type { Detection } from "../src/photo/suggest";
+import type { Detection, Suggestion } from "../src/photo/suggest";
 
 const image = { width: 1200, height: 900 };
+/** Without the window that every room has when there is none in the photo. */
+const buildDesign = (...[view, seen, look]: Parameters<typeof buildRoom>) => {
+  const { room, items } = buildRoom(view, seen, look);
+  return { room, items: items.filter(({ id }) => id !== "window" && id !== "curtain") };
+};
 const look = { walls: paintAll("#ffffff"), floor: "wood", ground: "#ffffff" } as const;
 
 /** Photographs a room 4 m wide and 2.5 m high: the reverse of what the code has to work out. */
@@ -317,8 +323,47 @@ describe("un comedor", () => {
     const view = solveView(wallOf(shoot), image, 2.5)!;
     const [x, y] = shoot(0, 1.5, 1.5);
     const picture = { id: "picture", box: { xmin: x - 20, xmax: x + 20, ymin: y - 60, ymax: y + 60 } };
-    expect(buildDesign(view, [picture], look).room.window).toBe("front");
-    expect(buildDesign(view, [], look).room.window).toBeUndefined();
+    const wallOfWindow = (seen: Suggestion[]) => buildRoom(view, seen, look).items.find(isWindow)!.yaw;
+    expect(wallOfWindow([picture])).toBe(180);
+    expect(wallOfWindow([])).toBe(90);
+  });
+
+  it("copia la ventana de la foto, con sus cortinas y sin cuadros dentro", () => {
+    const shoot = camera(0, 0);
+    const view = solveView(wallOf(shoot), image, 2.5)!;
+    const boxOf = (x: number, y: number, wide: number, tall: number) => {
+      const [[xmin, ymax], [xmax, ymin]] = [shoot(x, y, 0), shoot(x + wide, y + tall, 0)];
+      return { xmin, ymin, xmax, ymax } as Detection["box"];
+    };
+    const see = (label: string, box: Detection["box"]) => ({ label, score: 0.9, box });
+    const seen = [
+      see("Picture", boxOf(1, 0.9, 1.4, 1.2)),
+      see("Window", boxOf(1.1, 1, 0.55, 1)),
+      see("Window", boxOf(1.75, 1, 0.55, 1)),
+      see("Curtain", boxOf(0.7, 0.1, 0.4, 2.2)),
+      see("Curtain", boxOf(2.3, 0.1, 0.4, 2.2)),
+      see("Door", boxOf(3, 0, 0.9, 2.1)),
+    ];
+    const [top, foot] = [shoot(1, 2.5, 0)[1]!, shoot(1, 0, 0)[1]!];
+    const { items } = buildRoom(view, suggestPieces(seen, { middle: (top + foot) / 2, foot }), look);
+    expect(items.map(({ id }) => id).sort()).toEqual(["curtain", "door", "window"]);
+    const sizes = Object.fromEntries(items.map((item) => [item.id, sizeOf(item)]));
+    expect(sizes.window![0]).toBeCloseTo(1.4, 1);
+    expect(sizes.window![1]).toBeCloseTo(1.2, 1);
+    expect(sizes.curtain![0]).toBeCloseTo(2, 1);
+    expect(sizes.door![0]).toBeCloseTo(0.9, 1);
+    expect(items.every(({ yaw }) => yaw === 0)).toBe(true);
+  });
+
+  it("pone la ventana que tapan unas cortinas cerradas", () => {
+    const shoot = camera(0, 0);
+    const view = solveView(wallOf(shoot), image, 2.5)!;
+    const [[xmin, ymax], [xmax, ymin]] = [shoot(1, 0.1, 0), shoot(3, 2.3, 0)] as [Point, Point];
+    const { items } = buildRoom(view, [{ id: "curtain", box: { xmin, ymin, xmax, ymax } }], look);
+    const [curtain, window] = items;
+    expect(items).toHaveLength(2);
+    expect(window!.id).toBe("window");
+    expect(window!.position[0]).toBeCloseTo(curtain!.position[0]);
   });
 });
 

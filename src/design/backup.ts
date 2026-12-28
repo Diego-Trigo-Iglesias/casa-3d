@@ -1,5 +1,6 @@
-import { checkDesign, isArticle } from "./design";
-import type { Article, Design } from "./design";
+import { checkDesign, isArticle, isRecord, paintAll } from "./design";
+import type { Article, Design, RoomSpec, Wall } from "./design";
+import { usualWindow, WALL_YAWS } from "./openings";
 
 /** A room of the person, as it is kept in the browser. */
 export interface SavedRoom {
@@ -19,12 +20,29 @@ const KIND = "casa-3d:copia";
 
 export const NAME_LIMIT = 60;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+/** Opens designs of any version. */
+export const openDesign = (value: unknown): Design | null => {
+  if (!isRecord(value) || !isRecord(value.room)) return null;
+  if (value.version === 1) {
+    // One colour for the back wall and another for the rest.
+    const { accent, walls, ...room } = value.room;
+    return openDesign({
+      ...value,
+      version: 2,
+      room: { ...room, walls: { ...paintAll(walls as string), back: accent } },
+    });
+  }
+  if (value.version !== 2 || !Array.isArray(value.items)) return checkDesign(value);
+  // The only window was part of the room.
+  const { window = "left", ...room } = value.room;
+  if (!Object.hasOwn(WALL_YAWS, window as string)) return null;
+  const items = [...(value.items as unknown[]), ...usualWindow(room as unknown as RoomSpec, window as Wall)];
+  return checkDesign({ ...value, version: 3, room, items });
+};
 
 export const checkRoom = (value: unknown): SavedRoom | null => {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.name !== "string") return null;
-  const design = checkDesign(value.design);
+  const design = openDesign(value.design);
   if (!design) return null;
   const changed = typeof value.changed === "number" ? value.changed : 0;
   return { id: value.id, name: value.name.slice(0, NAME_LIMIT), changed, design };
@@ -52,7 +70,7 @@ export const readFile = (text: string): Backup | null => {
   }
   if (!isRecord(value)) return null;
   if (value.kind !== KIND) {
-    const design = checkDesign(value);
+    const design = openDesign(value);
     return design && { rooms: [{ name: "", design }], articles: [] };
   }
   const rooms = (Array.isArray(value.rooms) ? value.rooms : [])

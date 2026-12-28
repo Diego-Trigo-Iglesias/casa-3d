@@ -149,6 +149,9 @@
               Usar una foto tuya <input type="file" name="image" accept="image/*" />
             </label>
             <button type="button" id="clear-image" class="button">Quitar la foto</button>
+            <button type="button" id="open-camera" class="button" data-for="camera">
+              Verla aquí con la cámara
+            </button>
             <div class="pair">
               <button type="button" id="duplicate" class="button">Duplicar</button>
               <button type="button" id="remove" class="button">Quitar</button>
@@ -194,10 +197,6 @@
               <select name="floor"></select></label
             ><label class="field">Color del suelo <input type="color" name="ground" /></label>
           </div>
-          <label class="field"
-            >Ventana
-            <select name="window"></select
-          ></label>
         </form>
 
         <div class="tab" data-tab="save" hidden>
@@ -208,7 +207,13 @@
           <p class="hint" id="storage-warning" hidden>
             Este navegador puede borrarlos si pasas días sin entrar. Instala la página o descarga una copia.
           </p>
-          <button type="button" id="snapshot" class="button primary">Descargar imagen</button>
+          <button type="button" id="share" class="button primary">Compartir enlace</button>
+          <button type="button" id="snapshot" class="button">Descargar imagen</button>
+          <button type="button" id="export-glb" class="button">Descargar en 3D (GLB)</button>
+          <p class="hint">
+            Quien abra el enlace verá una copia de la habitación, sin tus fotos. El archivo 3D se abre en
+            Blender y otros programas.
+          </p>
           <button type="button" id="export" class="button">Descargar esta habitación</button>
           <button type="button" id="export-all" class="button">Copia de todo</button>
           <p class="hint">
@@ -220,6 +225,11 @@
 
       <nav class="objects" aria-label="Objetos de la habitación"><ul id="objects"></ul></nav>
     </main>
+
+    <div id="camera-view" hidden>
+      <p>Mueve el móvil hasta que aparezca un círculo en el suelo y toca para poner la pieza.</p>
+      <button type="button" id="camera-close" class="button">Salir</button>
+    </div>
 
     <dialog id="start" aria-labelledby="start-title">
       <h2 id="start-title">Tu habitación en 3D</h2>

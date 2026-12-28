@@ -18,12 +18,13 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { Mesh, MeshStandardMaterial, Object3D, WebGLRenderTarget } from "three";
+import type { Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, WebGLRenderTarget } from "three";
 import { findObject, findPiece } from "../data/objects";
 import type { Vec3 } from "../data/objects";
 import { sizeOf } from "../design/design";
 import type { Design, Item, RoomSpec } from "../design/design";
 import { BACK, canHold, roomBounds } from "../design/placement";
+import { isOpening, openingsOf } from "../design/openings";
 import { createBounce } from "./bounce";
 import { fitDistance, halton, viewDirection } from "./framing";
 import { createLighting, SAMPLE_CYCLE } from "./lighting";
@@ -195,7 +196,8 @@ export class Stage {
       this.events.progress(++loaded, design.items.length);
     };
 
-    const isPriority = ({ id }: Item) => Boolean(findObject(id)?.priority);
+    // Without the windows there would be holes in the walls.
+    const isPriority = (item: Item) => Boolean(findObject(item.id)?.priority) || isOpening(item);
     await Promise.all(missing.filter(isPriority).map(loadOne));
     if (!this.isReady) await this.start();
     await Promise.all(missing.filter((item) => !isPriority(item)).map(loadOne));
@@ -231,7 +233,7 @@ export class Stage {
     this.room?.dispose();
     this.room = createRoom(spec, floor);
     this.scene.add(this.room.group);
-    this.lighting.setRoom(this.room, spec);
+    this.refreshPieces();
     // A change of colour leaves the camera where the person put it.
     const isSameSize =
       previous?.width === spec.width && previous.depth === spec.depth && previous.height === spec.height;
@@ -239,7 +241,12 @@ export class Stage {
   }
 
   private refreshPieces() {
+    if (this.room) {
+      this.room.cut(openingsOf(this.design));
+      this.lighting.setRoom(this.room, this.design);
+    }
     this.lighting.setLamps(this.lamps());
+    this.paintSky();
     const model = this.selected ? this.models.get(this.selected) : undefined;
     this.outline.visible = Boolean(model) && this.view !== "explore";
     if (model) {
@@ -305,6 +312,12 @@ export class Stage {
       if (!face) return false;
       return normal.copy(face.normal).transformDirection(object.matrixWorld).y > 0.6;
     });
+  }
+
+  /** What is on stage, as a file for other 3D programs. */
+  async exportGlb() {
+    const { toGlb } = await import("./share");
+    return toGlb([this.room!.group, ...[...this.models.values()].map(({ root }) => root)]);
   }
 
   /** Image of the current view. Waits for the usual refinement, so as not to flood the graphics card. */
@@ -394,7 +407,8 @@ export class Stage {
     if (!this.isReady || !this.room) return;
     const { depth, height } = this.design.room;
     const centre = new Vector3(0, Math.min(1.45, height / 2), BACK + depth * 0.44);
-    this.room.lookFrom(centre);
+    this.lookFrom(centre);
+    this.paintSky();
     this.outline.visible = false;
     for (const { root } of this.models.values()) this.setGlow(root);
     this.lighting.preview();
@@ -405,6 +419,24 @@ export class Stage {
     this.probe = next;
     this.scene.environment = next.texture;
     this.refreshPieces();
+  }
+
+  private paintSky() {
+    const { sky } = this.lighting;
+    for (const { root } of this.models.values())
+      root.traverse((child) => {
+        if (child.userData.isSky) ((child as Mesh).material as MeshBasicMaterial).color.copy(sky);
+      });
+  }
+
+  /** Windows, doors and curtains are not seen from outside, like their wall. */
+  private lookFrom(camera: Vector3) {
+    for (const { item, root } of this.models.values()) {
+      if (!isOpening(item) && item.id !== "curtain") continue;
+      const turn = MathUtils.degToRad(item.yaw);
+      const [x, , z] = item.position;
+      root.visible = (camera.x - x) * Math.sin(turn) + (camera.z - z) * Math.cos(turn) > -0.2;
+    }
   }
 
   /** Lampshades let some light through at night. */
@@ -547,7 +579,7 @@ export class Stage {
       this.controls.dampingFactor = 1 - 0.92 ** (Math.min(elapsed, 100) / (1000 / 60));
       this.controls.update();
     }
-    this.room?.lookFrom(this.camera.position);
+    this.lookFrom(this.camera.position);
 
     if (this.samples < 0) {
       this.lighting.preview();
@@ -660,7 +692,8 @@ export class Stage {
     };
     const pick = (event: PointerEvent) => {
       aim(event);
-      return raycaster.intersectObjects([...this.models.values()].map(({ root }) => root))[0];
+      const roots = [...this.models.values()].map(({ root }) => root);
+      return raycaster.intersectObjects(roots.filter(({ visible }) => visible))[0];
     };
 
     let pressed: { x: number; y: number } | null = null;

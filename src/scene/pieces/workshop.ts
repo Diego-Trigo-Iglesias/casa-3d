@@ -15,6 +15,8 @@ export interface Workshop {
   part: (geometry: BufferGeometry, position: Vec3, material: Material, turn?: Vec3) => void;
   /** Lampshade: lets light through at night. */
   shade: (geometry: BufferGeometry, position: Vec3, color: string) => void;
+  /** What is seen through a window: it shines with the light of outside. */
+  sky: (geometry: BufferGeometry, position: Vec3) => void;
 }
 
 export type Builder = (workshop: Workshop) => void;

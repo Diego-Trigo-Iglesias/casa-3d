@@ -2,6 +2,7 @@ import { findPiece, kindOf } from "../data/objects";
 import type { CustomObject, Vec3 } from "../data/objects";
 import { createItem, ROOM_LIMITS, sizeOf } from "../design/design";
 import type { Design, Item, RoomSpec } from "../design/design";
+import { isWindow, usualWindow, windowBehind } from "../design/openings";
 import { BACK, footprint, settle } from "../design/placement";
 import { moveApart, seatAround } from "./arrange";
 import { hitPlane } from "./geometry";
@@ -215,6 +216,74 @@ export const trust = (detections: Detection[]) =>
     return label === "Chair" && isNew && isAtTable(box, detections);
   });
 
+const isGlass = ({ id }: Suggestion) => findPiece(id)!.opening === "glass";
+/** `slack`: distance to the sides at which they still count as touching, as a share of the first box. */
+const touches = (a: Detection["box"], b: Detection["box"], slack: number) => {
+  const margin = width(a) * slack;
+  const across = Math.min(a.xmax + margin, b.xmax) - Math.max(a.xmin - margin, b.xmin);
+  return across > 0 && Math.min(a.ymax, b.ymax) > Math.max(a.ymin, b.ymin);
+};
+const around = (boxes: Detection["box"][]): Detection["box"] => ({
+  xmin: Math.min(...boxes.map(({ xmin }) => xmin)),
+  xmax: Math.max(...boxes.map(({ xmax }) => xmax)),
+  ymin: Math.min(...boxes.map(({ ymin }) => ymin)),
+  ymax: Math.max(...boxes.map(({ ymax }) => ymax)),
+});
+
+/** The panes of a window are often recognised one by one. */
+const joinPanes = (boxes: Detection["box"][]) =>
+  boxes
+    .toSorted((a, b) => a.xmin - b.xmin)
+    .reduce<Detection["box"][]>((joined, box) => {
+      const last = joined.at(-1);
+      const least = last && Math.min(height(last), height(box));
+      const isSame = last && touches(last, box, 0.2) && Math.abs(last.ymin - box.ymin) < least! * 0.2;
+      return isSame ? [...joined.slice(0, -1), around([last, box])] : [...joined, box];
+    }, []);
+
+/** Doors, windows and their curtains. */
+const openingsIn = (detections: Detection[], wall: { middle: number; foot: number }): Suggestion[] => {
+  const reach = wall.foot - wall.middle;
+  const of = (label: string) => detections.filter((seen) => seen.label === label);
+  // A small one is often taken for a picture with a window inside.
+  const panes = of("Window").map(
+    ({ box }) => of("Picture").find((picture) => inside(box, picture.box) > 0.8)?.box ?? box,
+  );
+  const windows = joinPanes(panes)
+    .filter((box) => Math.min(width(box), height(box)) > reach * 0.25)
+    .map((box) => {
+      const isDoor = box.ymax > wall.foot - reach * 0.2 && height(box) > reach * 1.3;
+      return { id: isDoor ? "balcony-door" : "window", box };
+    });
+  const furniture = [...of("Cabinet"), ...of("Refrigerator"), ...of("Shelf")];
+  const doors = of("Door").filter(({ box }) => {
+    // Those of the furniture are often recognised on their own.
+    const isPart = furniture.some((other) => inside(box, other.box) > 0.5);
+    return !isPart && height(box) > reach * 1.1 && height(box) > width(box) * 1.1;
+  });
+  // The one of the bath is not in a window.
+  let loose = of("Toilet").length ? [] : of("Curtain").filter(({ box }) => height(box) > reach * 0.5);
+  const curtains: Suggestion[] = [];
+  const hang = (first: Detection["box"], slack: number) => {
+    const pair = loose.filter(({ box }) => touches(first, box, slack));
+    if (!pair.length) return;
+    loose = loose.filter((curtain) => !pair.includes(curtain));
+    curtains.push({
+      id: "curtain",
+      box: around([first, ...pair.map(({ box }) => box)]),
+      has: (x, y) => pair.some(({ has }) => has?.(x, y)),
+    });
+  };
+  for (const { box } of windows) hang(box, 0.15);
+  // The rest hide their window.
+  while (loose[0]) hang(loose[0].box, 1.5);
+  return [
+    ...windows,
+    ...doors.map(({ box, has }) => ({ id: "door", box, ...(has && { has }) })),
+    ...curtains,
+  ];
+};
+
 /** Turns what the detector saw into pieces of the catalogue. `wall`: middle and foot of the back wall, in pixels. */
 export const suggestPieces = (
   detections: Detection[],
@@ -234,7 +303,7 @@ export const suggestPieces = (
     isKitchen && label === "Cabinet" ? width(box) * height(box) * 1e-9 : score;
   const sorted = [...detections].sort((a, b) => rank(b) - rank(a));
   const result: Suggestion[] = [];
-  const add = (id: string, { box, has: isOn }: Detection) => {
+  const add = (id: string, { box, has: isOn }: Pick<Detection, "box" | "has">) => {
     const isRepeated = result.some((other) => {
       const sameKind = findPiece(other.id)!.category === findPiece(id)!.category;
       // The drawers of a bed, or each half of a pair of lamps, are also detected on their own.
@@ -273,8 +342,15 @@ export const suggestPieces = (
     const [wide, tall] = findPiece(id)!.size.map((side) => (side / USUAL_CEILING) * reach * 2 * 0.5);
     if (width(seen.box) > wide! || height(seen.box) > tall!) add(id, seen);
   }
+  for (const seen of openingsIn(sorted, wall)) {
+    // Curtains take about the same place as their window.
+    if (seen.id === "curtain") result.push(seen);
+    else add(seen.id, seen);
+  }
   for (const seen of sorted) {
     const { label, box } = seen;
+    // What is seen through a window, or the wall between its bars.
+    if (label === "Picture" && result.some((other) => isGlass(other) && touches(other.box, box, 0))) continue;
     // The doors of a wardrobe are often mirrors.
     const isWardrobe = label === "Mirror" && height(box) > reach * 1.6 && width(box) > reach;
     if (Object.hasOwn(OTHERS, label)) add(isWardrobe ? "wardrobe" : OTHERS[label]!, seen);
@@ -601,5 +677,8 @@ export const buildDesign = (
   const isLeftTaken = items.some(
     ({ id, yaw, position: [, , z] }) => findPiece(id)!.mount === "wall" && yaw === 90 && z < 1,
   );
-  return { version: 2, room: isLeftTaken ? { ...room, window: "front" } : room, items };
+  const usual = () => usualWindow(room, isLeftTaken ? "front" : "left");
+  const curtain = items.find(({ id }) => id === "curtain");
+  if (items.some(isWindow)) return { version: 3, room, items };
+  return { version: 3, room, items: [...items, ...(curtain ? [windowBehind(curtain, room)] : usual())] };
 };

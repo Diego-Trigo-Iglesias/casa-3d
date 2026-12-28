@@ -16,14 +16,6 @@ export type Pattern = keyof typeof PATTERNS;
 export const WALLS = ["back", "left", "right", "front"] as const;
 export type Wall = (typeof WALLS)[number];
 
-/** Where the window can be. */
-export const WINDOWS: Record<Wall, string> = {
-  left: "Pared izquierda",
-  right: "Pared derecha",
-  back: "Pared del fondo",
-  front: "Pared del frente",
-};
-
 /** What a wall is finished with. The rest are painted. */
 export const COVERINGS = { wood: "Madera", stone: "Piedra", brick: "Ladrillo" } as const;
 export type Covering = keyof typeof COVERINGS;
@@ -36,8 +28,6 @@ export interface RoomSpec {
   walls: Record<Wall, string>;
   /** Finish of the walls that are not just painted. */
   coverings?: Partial<Record<Wall, Covering>>;
-  /** Wall with the window. Default: the left one. */
-  window?: Wall;
   floor: Floor;
   /** Colour of the floor. The parquet is a photo and keeps its own. */
   ground: string;
@@ -64,14 +54,14 @@ export interface Item {
 }
 
 export interface Design {
-  version: 2;
+  version: 3;
   room: RoomSpec;
   items: Item[];
 }
 
 export const ROOM_LIMITS = { width: [1.8, 12], depth: [1.8, 12], height: [2, 4.5] } as const;
 export const SCALE_LIMITS = [0.5, 1.6] as const;
-const MAX_ITEMS = 150;
+const MAX_ITEMS = 200;
 
 export const paintAll = (color: string): RoomSpec["walls"] => ({
   back: color,
@@ -85,19 +75,6 @@ export const coverWall = (room: RoomSpec, wall: Wall, covering: Covering | ""): 
   const { [wall]: _, ...rest } = room.coverings ?? {};
   return { ...room, coverings: covering ? { ...rest, [wall]: covering } : rest };
 };
-
-export const emptyDesign = (): Design => ({
-  version: 2,
-  room: {
-    width: 4,
-    depth: 4.5,
-    height: 2.6,
-    walls: paintAll("#efe9df"),
-    floor: "wood",
-    ground: "#c4a27c",
-  },
-  items: [],
-});
 
 export const sizeOf = (item: Item): Vec3 =>
   item.size ?? (findPiece(item.id)!.size.map((side) => side * item.scale) as Vec3);
@@ -122,7 +99,7 @@ export const swapPiece = (item: Item, id: string): Item => {
   return { ...next, size, colors, ...(finish && { finish }) };
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const inRange = (value: unknown, [min, max]: readonly [number, number]) =>
   typeof value === "number" && value >= min && value <= max;
@@ -155,17 +132,9 @@ const isItem = (value: unknown): value is Item => {
   );
 };
 
-/** Projects of version 1 had one colour for the back wall and another for the rest. */
-const upgrade = (value: unknown) => {
-  if (!isRecord(value) || value.version !== 1 || !isRecord(value.room)) return value;
-  const { accent, walls, ...room } = value.room;
-  return { ...value, version: 2, room: { ...room, walls: { ...paintAll(walls as string), back: accent } } };
-};
-
 /** Projects come from files and from the browser storage: nothing in them is taken for granted. */
-export const checkDesign = (source: unknown): Design | null => {
-  const value = upgrade(source);
-  if (!isRecord(value) || value.version !== 2 || !isRecord(value.room) || !Array.isArray(value.items))
+export const checkDesign = (value: unknown): Design | null => {
+  if (!isRecord(value) || value.version !== 3 || !isRecord(value.room) || !Array.isArray(value.items))
     return null;
   const { room, items } = value;
   const { walls } = room;
@@ -181,7 +150,6 @@ export const checkDesign = (source: unknown): Design | null => {
         Object.entries(room.coverings).every(
           ([wall, covering]) => WALLS.includes(wall as Wall) && isKeyOf(covering, COVERINGS),
         ))) &&
-    (room.window === undefined || WALLS.includes(room.window as Wall)) &&
     isKeyOf(room.floor, FLOORS);
   if (!isRoom || items.length > MAX_ITEMS || !items.every(isItem)) return null;
   if (new Set(items.map(({ uid }) => uid)).size !== items.length) return null;
