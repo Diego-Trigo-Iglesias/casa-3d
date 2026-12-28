@@ -91,6 +91,12 @@
           <label><input type="radio" name="tab" value="save" /><span>Guardar</span></label>
         </fieldset>
 
+        <details id="fit">
+          <summary id="fit-title"></summary>
+          <ul id="fit-list"></ul>
+          <p class="hint" id="fit-hint"></p>
+        </details>
+
         <div class="tab" data-tab="add" id="catalog">
           <label class="button primary">
             Artículo desde una foto
@@ -140,6 +146,22 @@
               >Material
               <select name="finish"></select
             ></label>
+            <fieldset class="fitted" id="fitted" data-for="fitted">
+              <legend>Interior, de izquierda a derecha</legend>
+              <div class="pair" id="modules"></div>
+              <div class="pair">
+                <button type="button" id="add-module" class="button">Añadir módulo</button>
+                <button type="button" id="remove-module" class="button">Quitar el último</button>
+              </div>
+              <p class="hint" id="fitted-advice"></p>
+              <label class="field"
+                >Puertas
+                <select name="doors"></select
+              ></label>
+              <label class="check"><input type="checkbox" name="isOpen" /> Ver el interior</label>
+              <p class="price">Precio orientativo <output id="fitted-price"></output></p>
+              <button type="button" id="open-quote" class="button">Presupuesto y tarifas</button>
+            </fieldset>
             <label class="field" data-for="pattern"
               >Dibujo
               <select name="pattern"></select
@@ -208,6 +230,7 @@
             Este navegador puede borrarlos si pasas días sin entrar. Instala la página o descarga una copia.
           </p>
           <button type="button" id="share" class="button primary">Compartir enlace</button>
+          <button type="button" id="open-compare" class="button" hidden>Antes y después</button>
           <button type="button" id="snapshot" class="button">Descargar imagen</button>
           <button type="button" id="export-glb" class="button">Descargar en 3D (GLB)</button>
           <p class="hint">
@@ -330,6 +353,49 @@
           <button type="button" class="button" id="item-cancel">Cancelar</button>
           <button type="submit" class="button primary">Añadir</button>
         </div>
+      </form>
+    </dialog>
+
+    <dialog id="compare" class="wide" aria-labelledby="compare-title">
+      <h2 id="compare-title">Antes y después</h2>
+      <div id="compare-view">
+        <img id="compare-after" alt="La habitación en 3D desde el mismo sitio" />
+        <img id="compare-before" alt="La foto original" />
+      </div>
+      <label class="field">
+        Foto y habitación <input type="range" id="compare-slider" min="0" max="100" value="50" />
+      </label>
+      <form method="dialog"><button class="button">Cerrar</button></form>
+    </dialog>
+
+    <dialog id="quote" class="wide" aria-labelledby="quote-title">
+      <h2 id="quote-title"></h2>
+      <p class="hint" id="quote-date"></p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Concepto</th>
+            <th scope="col">Cantidad</th>
+            <th scope="col">Precio</th>
+            <th scope="col">Importe</th>
+          </tr>
+        </thead>
+        <tbody id="quote-lines"></tbody>
+        <tfoot id="quote-totals"></tfoot>
+      </table>
+      <p class="hint">
+        Cálculo orientativo con las tarifas indicadas. No es una oferta: hace falta medir en casa y que el
+        taller confirme el precio.
+      </p>
+      <details class="screen-only">
+        <summary>Tarifas</summary>
+        <p class="hint">Las de inicio son un ejemplo. Pon las de tu taller: se guardan en este navegador.</p>
+        <form id="rates" class="rates"></form>
+        <button type="button" id="reset-rates" class="button quiet">Volver a las de ejemplo</button>
+      </details>
+      <form method="dialog" class="pair screen-only">
+        <button type="button" id="print-quote" class="button primary">Imprimir o guardar en PDF</button>
+        <button class="button">Cerrar</button>
       </form>
     </dialog>
 

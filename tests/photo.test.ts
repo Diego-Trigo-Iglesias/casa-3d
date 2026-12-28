@@ -2,13 +2,15 @@ import { customObjects } from "../src/data/objects";
 import { paintAll, sizeOf } from "../src/design/design";
 import { isWindow } from "../src/design/openings";
 import { describe, expect, it } from "bun:test";
-import { footprint, roomBounds } from "../src/design/placement";
+import { PerspectiveCamera, Vector3 } from "three";
+import { BACK, footprint, roomBounds } from "../src/design/placement";
 import { findCorner, findWall } from "../src/photo/corners";
 import { hitPlane, levelQuad, solveView } from "../src/photo/geometry";
 import type { Point, Quad } from "../src/photo/geometry";
 import { colorOf, findSubject } from "../src/photo/image";
 import {
   buildDesign as buildRoom,
+  eyeOf,
   findEye,
   guessCeiling,
   guessPieces,
@@ -117,6 +119,25 @@ describe("de la foto a la sala", () => {
     const [xmax, ymin] = shoot(x + wide / 2, y + tall, z);
     return detection(label, xmin, ymin, xmax, ymax);
   };
+
+  it("mira la habitación desde donde se hizo la foto", () => {
+    const { camera: place, ahead, up, fov } = eyeOf(view);
+    const eye = new PerspectiveCamera(fov, image.width / image.height);
+    eye.position.set(...place);
+    eye.up.set(...up);
+    eye.lookAt(new Vector3(...place).add(new Vector3(...ahead)));
+    eye.updateMatrixWorld();
+    for (const [x, y, z] of [
+      [0.5, 0, 0],
+      [3.2, 2.1, 0.4],
+      [2, 0.7, 1.5],
+    ] as const) {
+      const seen = new Vector3(x - view.wallWidth / 2, y, z + BACK).project(eye);
+      const [px, py] = shoot(x, y, z);
+      expect(((seen.x + 1) / 2) * image.width).toBeCloseTo(px, 0);
+      expect(((1 - seen.y) / 2) * image.height).toBeCloseTo(py, 0);
+    }
+  });
 
   it("coloca el sofá donde está, con su ancho", () => {
     const { room, items } = buildDesign(view, suggestPieces([boxAt("Couch", 2, 1, 2, 0.8)], wall), look);

@@ -7,7 +7,7 @@ import { hitPlane, levelQuad, solveView } from "../photo/geometry";
 import type { Point, Quad } from "../photo/geometry";
 import { balance, openImage, readLook } from "../photo/image";
 import type { Scene } from "../photo/segments";
-import { buildDesign, findEye, guessCeiling, suggestPieces, trust } from "../photo/suggest";
+import { buildDesign, eyeOf, findEye, guessCeiling, suggestPieces, trust } from "../photo/suggest";
 import type { Detection, Eye, Suggestion } from "../photo/suggest";
 import { field, fillPieces, get } from "./dom";
 import { createSearch } from "./search";
@@ -303,8 +303,10 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
       .filter(({ isWanted }) => isWanted)
       .map(({ suggestion }) => dress(suggestion, photo!, pixels, solved));
     const design = buildDesign(solved, wanted, look);
+    // To compare the room with it later.
+    const image = photo.toDataURL("image/jpeg", 0.8);
     dialog.close();
-    done(design);
+    done({ ...design, photo: { image, ...eyeOf(solved) } });
   };
 
   form.addEventListener("submit", (event) => {

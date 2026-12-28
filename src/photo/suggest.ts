@@ -1,11 +1,11 @@
 import { findPiece, kindOf } from "../data/objects";
 import type { CustomObject, Vec3 } from "../data/objects";
 import { createItem, ROOM_LIMITS, sizeOf } from "../design/design";
-import type { Design, Item, RoomSpec } from "../design/design";
+import type { Design, Item, Photo, RoomSpec } from "../design/design";
 import { isWindow, usualWindow, windowBehind } from "../design/openings";
 import { BACK, footprint, settle } from "../design/placement";
 import { moveApart, seatAround } from "./arrange";
-import { hitPlane } from "./geometry";
+import { FOCAL, hitPlane } from "./geometry";
 import type { PhotoView, Point } from "./geometry";
 import { placeRug } from "./rug";
 
@@ -467,6 +467,20 @@ const BY_THE_WALL = [
 
 /** A photo is not more precise than 5 cm. */
 const toStep = (metres: number) => Math.round(metres * 20) / 20;
+
+/** Where the photo was taken from, in the axes of the room. */
+export const eyeOf = (view: PhotoView): Omit<Photo, "image"> => {
+  const { width: wide, height: tall } = view.image;
+  const ahead = view.ray([wide / 2, tall / 2]);
+  const top = view.ray([wide / 2, 0]);
+  const half = Math.atan(tall / 2 / (Math.max(wide, tall) * FOCAL));
+  return {
+    camera: [view.camera[0] - view.wallWidth / 2, view.camera[1], view.camera[2] + BACK],
+    ahead,
+    up: top.map((side, i) => side - ahead[i]!) as Vec3,
+    fov: (half * 360) / Math.PI,
+  };
+};
 
 /** Builds the room of the photo with the pieces the person has confirmed. */
 export const buildDesign = (

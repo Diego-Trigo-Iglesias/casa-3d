@@ -32,6 +32,17 @@ const UPHOLSTERY: Finish[] = ["fabric", "velvet", "leather"];
 const TOPS: Finish[] = ["wood", "lacquer", "marble", "glass"];
 const FRONTS: Finish[] = ["wood", "lacquer"];
 
+/** What each part of a fitted wardrobe has inside. */
+export const MODULES = {
+  hanging: "Una barra",
+  double: "Dos barras",
+  shelves: "Baldas",
+  drawers: "Cajones y barra",
+} as const;
+export type Module = keyof typeof MODULES;
+export const DOORS = { hinged: "Batientes", sliding: "Correderas", none: "Sin puertas" } as const;
+export type Doors = keyof typeof DOORS;
+
 export interface Light {
   power: number;
   angle: number;
@@ -86,6 +97,8 @@ export interface CustomObject extends CatalogBase {
   colorNames: string[];
   /** For the part with the first colour. The first one is the usual. */
   finishes?: Finish[];
+  /** It is divided in modules, chosen one by one. */
+  modules?: Module[];
 }
 
 export const objects: HomeObject[] = [
@@ -779,6 +792,20 @@ export const customObjects: CustomObject[] = [
     colors: ["#ece7dd", "#d8d1c4"],
     colorNames: ["Puertas", "Estructura"],
     finishes: FRONTS,
+  },
+  {
+    id: "fitted-wardrobe",
+    name: "Armario a medida",
+    like: "wardrobe",
+    category: "almacenaje",
+    mount: "floor",
+    size: [2.4, 2.4, 0.6],
+    min: [0.4, 1.4, 0.35],
+    max: [8, 3.2, 0.8],
+    colors: ["#ece7dd", "#d8d1c4"],
+    colorNames: ["Puertas", "Interior"],
+    finishes: FRONTS,
+    modules: ["double", "drawers", "shelves"],
   },
   {
     id: "coat-rack",

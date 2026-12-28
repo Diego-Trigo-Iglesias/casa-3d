@@ -14,11 +14,13 @@ import {
 } from "../design/design";
 import type { Article, Covering, Design, Floor, Item, Pattern } from "../design/design";
 import { BACK, canHold, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
+import { checkFit } from "../design/fit";
 import { curtainFor, isWindow } from "../design/openings";
 import { openImage, toPhoto } from "../photo/image";
 import type { Stage } from "../scene/Stage";
 import { cameraWay, showInCamera } from "./camera";
 import { field, fillSelect, get, pieceButton, plainText, thumb } from "./dom";
+import { createFitted } from "./fitted";
 import { createItemAssistant } from "./item";
 import { createLibrary } from "./library";
 import { AXES, clamp, readSize, showSize } from "./measures";
@@ -26,6 +28,7 @@ import { AXES, clamp, readSize, showSize } from "./measures";
 interface EditorHost {
   stage: Stage;
   design: () => Design;
+  roomName: () => string;
   /** Keeps the change: it can be undone and it is saved. */
   commit: (design: Design) => void;
   notify: (text: string) => void;
@@ -34,7 +37,7 @@ interface EditorHost {
 const PHOTO_LIMIT = 1024;
 const BAD_IMAGE = "No se pudo abrir esa imagen. Prueba con un archivo JPG o PNG.";
 
-export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
+export const createEditor = ({ stage, design, roomName, commit, notify }: EditorHost) => {
   const pieceForm = get<HTMLFormElement>("piece");
   const roomForm = get<HTMLFormElement>("room");
   const tabs = document.querySelectorAll<HTMLInputElement>("input[name=tab]");
@@ -64,6 +67,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     const item = current();
     if (item) commit(updateItem(design(), { ...item, ...edit }));
   };
+  const fitted = createFitted(design, roomName, change);
   const preview = (edit: Partial<Item>) => {
     const item = current();
     if (!item) return;
@@ -123,8 +127,32 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     select(null);
   };
 
+  /** What does not fit. Each warning leads to its piece. */
+  const refreshFit = () => {
+    const warnings = checkFit(design());
+    get("fit").classList.toggle("has-warnings", warnings.length > 0);
+    get("fit-title").textContent = warnings.length
+      ? `¿Cabe? ${warnings.length} ${warnings.length === 1 ? "aviso" : "avisos"}`
+      : "¿Cabe? Todo en orden";
+    get("fit-list").replaceChildren(
+      ...warnings.map(({ uid, text }) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.addEventListener("click", () => select(uid));
+        const item = document.createElement("li");
+        item.append(button);
+        return item;
+      }),
+    );
+    get("fit-hint").textContent = warnings.length
+      ? "Toca un aviso para ir a su pieza."
+      : "Se miran los choques, las puertas, el paso de 60 cm y el sitio para abrir cada mueble.";
+  };
+
   const refresh = () => {
     const { items, room } = design();
+    refreshFit();
     if (selected && !current()) {
       selected = null;
       stage.select(null);
@@ -165,6 +193,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       finish: isCustom && piece.finishes !== undefined,
       pattern: item.id === "rug",
       image: item.id === "rug" || item.id === "picture",
+      fitted: item.modules !== undefined,
       camera: hasCamera && (piece.mount === "floor" || piece.mount === "surface"),
     };
     pieceForm.querySelectorAll<HTMLElement>("[data-for]").forEach((part) => {
@@ -183,6 +212,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     field(pieceForm, "yaw").value = String(item.yaw);
     field(pieceForm, "scale").value = String(Math.round(item.scale * 100));
     refreshOutputs();
+    if (item.modules) fitted.refresh(item);
     if (!isCustom) return;
     showSize(pieceForm, piece, item.size!);
     [0, 1].forEach((index) => {

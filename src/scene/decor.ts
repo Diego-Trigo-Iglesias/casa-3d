@@ -150,6 +150,7 @@ const build = (item: Item, builder: (workshop: Workshop) => void) => {
   const outside = new MeshBasicMaterial();
   const usual = (findPiece(item.id) as CustomObject).finishes?.[0];
   builder({
+    item,
     size: item.size!,
     colors: item.colors!,
     get main() {

@@ -9,6 +9,7 @@ import { Stage } from "./scene/Stage";
 import type { TimeOfDay } from "./scene/lighting";
 import type { Surface } from "./scene/models";
 import { download, get, plainText } from "./ui/dom";
+import { showComparison } from "./ui/compare";
 import { createEditor } from "./ui/editor";
 import { formatCount, formatSize } from "./ui/format";
 import { createPhotoAssistant } from "./ui/photo";
@@ -88,6 +89,7 @@ const failures = new Set<string>();
 const render = async () => {
   listObjects();
   editor?.refresh();
+  get("open-compare").hidden = !history.current.photo;
   get<HTMLButtonElement>("undo").disabled = !history.canUndo;
   get<HTMLButtonElement>("redo").disabled = !history.canRedo;
   failures.clear();
@@ -288,7 +290,7 @@ const start = async () => {
     showWithoutScene();
     return;
   }
-  editor = createEditor({ stage, design: () => history.current, commit, notify });
+  editor = createEditor({ stage, design: () => history.current, roomName: rooms.name, commit, notify });
   await render();
 };
 
@@ -348,6 +350,21 @@ const onDownload = (id: string, what: string, ending: string, make: () => Promis
   });
 onDownload("snapshot", "la imagen", "png", async () => stage?.snapshot());
 onDownload("export-glb", "el archivo 3D", "glb", async () => stage?.exportGlb());
+get<HTMLButtonElement>("open-compare").addEventListener("click", async ({ currentTarget }) => {
+  const button = currentTarget as HTMLButtonElement;
+  const { photo } = history.current;
+  if (!stage || !photo) return;
+  button.disabled = true;
+  notify("Preparando la comparación…");
+  try {
+    await showComparison(stage, photo);
+    notify("");
+  } catch (error) {
+    console.warn("[casa-3d] No se pudo comparar", error);
+    notify("No se pudo preparar la comparación.");
+  }
+  button.disabled = false;
+});
 get("close").addEventListener("click", () => select(null));
 get("previous").addEventListener("click", () => step(-1));
 get("next").addEventListener("click", () => step(1));
