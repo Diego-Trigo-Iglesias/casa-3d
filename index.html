@@ -22,8 +22,8 @@
     <meta property="og:url" content="https://diego-trigo-iglesias.github.io/casa-3d/" />
     <meta property="og:image" content="https://diego-trigo-iglesias.github.io/casa-3d/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <script type="module" crossorigin src="/casa-3d/assets/index-DoeczsiN.js"></script>
-    <link rel="stylesheet" crossorigin href="/casa-3d/assets/index-BscD1XqY.css">
+    <script type="module" crossorigin src="/casa-3d/assets/index-BbmCCENg.js"></script>
+    <link rel="stylesheet" crossorigin href="/casa-3d/assets/index-B9hod3BS.css">
   </head>
   <body data-state="loading" data-time="day">
     <canvas id="scene" aria-hidden="true"></canvas>
@@ -32,7 +32,7 @@
       <h1>Casa 3D</h1>
       <div class="top-actions">
         <button type="button" id="open-start" class="button">Nueva</button>
-        <button type="button" id="decorate" class="button" aria-pressed="false">Decorar</button>
+        <button type="button" id="decorate" class="button">Decorar</button>
         <button type="button" id="time" class="button" aria-pressed="false">Noche</button>
         <a
           class="button source"
@@ -88,6 +88,7 @@
           <label><input type="radio" name="tab" value="add" checked /><span>Añadir</span></label>
           <label><input type="radio" name="tab" value="piece" /><span>Pieza</span></label>
           <label><input type="radio" name="tab" value="room" /><span>Habitación</span></label>
+          <label><input type="radio" name="tab" value="save" /><span>Guardar</span></label>
         </fieldset>
 
         <div class="tab" data-tab="add" id="catalog">
@@ -95,6 +96,10 @@
             Artículo desde una foto
             <input type="file" id="item-file" accept="image/*" class="visually-hidden" />
           </label>
+          <label class="field"
+            >Buscar <input type="search" id="search" placeholder="Sofá, cocina, lámpara…" autocomplete="off"
+          /></label>
+          <p class="hint" id="search-empty" role="status"></p>
           <section id="articles" aria-labelledby="articles-title" hidden>
             <h3 id="articles-title">Mis artículos</h3>
             <div class="catalog-list" id="articles-list"></div>
@@ -154,12 +159,28 @@
             <label class="field">Alto (m) <input type="number" name="height" step="0.05" required /></label>
           </div>
           <fieldset class="walls">
-            <legend>Color de las paredes</legend>
+            <legend>Paredes</legend>
             <div class="pair">
               <label class="field">Fondo <input type="color" name="wall-back" /></label>
+              <label class="field"
+                >Acabado
+                <select name="cover-back" aria-label="Acabado de la pared del fondo"></select
+              ></label>
               <label class="field">Frente <input type="color" name="wall-front" /></label>
+              <label class="field"
+                >Acabado
+                <select name="cover-front" aria-label="Acabado de la pared del frente"></select
+              ></label>
               <label class="field">Izquierda <input type="color" name="wall-left" /></label>
+              <label class="field"
+                >Acabado
+                <select name="cover-left" aria-label="Acabado de la pared izquierda"></select
+              ></label>
               <label class="field">Derecha <input type="color" name="wall-right" /></label>
+              <label class="field"
+                >Acabado
+                <select name="cover-right" aria-label="Acabado de la pared derecha"></select
+              ></label>
             </div>
             <button type="button" id="paint-all" class="button">Todas como la del fondo</button>
           </fieldset>
@@ -169,10 +190,18 @@
               <select name="floor"></select></label
             ><label class="field">Color del suelo <input type="color" name="ground" /></label>
           </div>
-          <button type="button" id="snapshot" class="button">Descargar imagen</button>
-          <button type="button" id="export" class="button">Exportar proyecto</button>
-          <p class="hint">La habitación se guarda sola en este navegador.</p>
+          <label class="field"
+            >Ventana
+            <select name="window"></select
+          ></label>
         </form>
+
+        <div class="tab" data-tab="save" hidden>
+          <p class="hint">La habitación se guarda sola en este navegador.</p>
+          <button type="button" id="snapshot" class="button primary">Descargar imagen</button>
+          <button type="button" id="export" class="button">Exportar proyecto</button>
+          <p class="hint">Con el proyecto exportado puedes seguir en otro equipo: ábrelo desde «Nueva».</p>
+        </div>
       </section>
 
       <nav class="objects" aria-label="Objetos de la habitación"><ul id="objects"></ul></nav>
@@ -192,7 +221,9 @@
         Abrir un proyecto
         <input type="file" id="project-file" accept="application/json,.json" class="visually-hidden" />
       </label>
-      <p class="hint">La foto no sale de tu navegador.</p>
+      <p class="hint">
+        Mejor de frente y con la pared del fondo a la vista. La foto no sale de tu navegador.
+      </p>
       <p class="hint">
         © 2026 Diego Trigo Iglesias. Todos los derechos reservados.
         <a href="third-party.txt" target="_blank" rel="noopener">Material de terceros</a>
@@ -201,7 +232,7 @@
         Sustituye a la habitación actual. Expórtala antes si quieres conservarla.
       </p>
       <p class="error" id="start-error" role="alert"></p>
-      <form method="dialog"><button class="button" id="start-close">Cerrar</button></form>
+      <form method="dialog"><button class="button quiet" id="start-close">Cerrar</button></form>
     </dialog>
 
     <dialog id="photo" class="wide" aria-labelledby="photo-title">
@@ -209,13 +240,17 @@
       <div class="photo-layout">
         <div>
           <p class="hint">
-            Lleva los cuatro puntos a las esquinas de la pared del fondo. Si una esquina no se ve, calcúlala.
+            Comprueba que los cuatro puntos están en las esquinas de la pared del fondo y muévelos si hace
+            falta. Si una esquina no se ve, ponla donde estaría.
           </p>
           <svg id="photo-view" role="group" aria-label="Foto con las esquinas de la pared">
             <image />
             <g id="photo-boxes"></g>
             <polygon />
           </svg>
+          <button type="button" class="button" id="photo-corner" aria-pressed="false">
+            La foto es de una esquina
+          </button>
         </div>
         <form id="photo-form">
           <p id="photo-status" role="status"></p>
@@ -225,11 +260,15 @@
             <input type="number" name="height" min="2" max="4.5" step="0.05" value="2.5" required />
           </label>
           <p class="hint" id="photo-size" role="status"></p>
-          <fieldset class="found">
+          <fieldset class="found" id="photo-found">
             <legend>Muebles encontrados</legend>
+            <div class="pair">
+              <button type="button" class="button" id="photo-mark" aria-pressed="false">Señalar otro</button>
+              <button type="button" class="button" id="photo-all">Quitar todos</button>
+            </div>
             <ul id="photo-list"></ul>
           </fieldset>
-          <div class="pair">
+          <div class="pair actions">
             <button type="button" class="button" id="photo-cancel">Cancelar</button>
             <button type="submit" class="button primary" id="photo-create">Crear</button>
           </div>
@@ -247,6 +286,10 @@
           >Qué es
           <select name="id" required></select
         ></label>
+        <fieldset class="found" id="item-shapes" hidden>
+          <legend>Elige la forma más parecida</legend>
+          <div class="catalog-list" id="item-shapes-list"></div>
+        </fieldset>
         <label class="field">
           Nombre (opcional) <input type="text" name="name" maxlength="40" autocomplete="off" />
         </label>
