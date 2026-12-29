@@ -1,11 +1,10 @@
-import { catalog, CATEGORIES, customObjects, findPiece, nameOf, objects } from "../data/objects";
-import type { Category, Vec3 } from "../data/objects";
+import { catalog, CATEGORIES, customObjects, findPiece, FINISHES, nameOf, objects } from "../data/objects";
+import type { Category, Finish, Vec3 } from "../data/objects";
 import {
   createItem,
   COVERINGS,
   coverWall,
   FLOORS,
-  WINDOWS,
   PATTERNS,
   paintAll,
   ROOM_LIMITS,
@@ -15,9 +14,13 @@ import {
 } from "../design/design";
 import type { Article, Covering, Design, Floor, Item, Pattern } from "../design/design";
 import { BACK, canHold, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
+import { checkFit } from "../design/fit";
+import { curtainFor, isWindow } from "../design/openings";
 import { openImage, toPhoto } from "../photo/image";
 import type { Stage } from "../scene/Stage";
+import { cameraWay, showInCamera } from "./camera";
 import { field, fillSelect, get, pieceButton, plainText, thumb } from "./dom";
+import { createFitted } from "./fitted";
 import { createItemAssistant } from "./item";
 import { createLibrary } from "./library";
 import { AXES, clamp, readSize, showSize } from "./measures";
@@ -25,6 +28,7 @@ import { AXES, clamp, readSize, showSize } from "./measures";
 interface EditorHost {
   stage: Stage;
   design: () => Design;
+  roomName: () => string;
   /** Keeps the change: it can be undone and it is saved. */
   commit: (design: Design) => void;
   notify: (text: string) => void;
@@ -33,13 +37,15 @@ interface EditorHost {
 const PHOTO_LIMIT = 1024;
 const BAD_IMAGE = "No se pudo abrir esa imagen. Prueba con un archivo JPG o PNG.";
 
-export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
+export const createEditor = ({ stage, design, roomName, commit, notify }: EditorHost) => {
   const pieceForm = get<HTMLFormElement>("piece");
   const roomForm = get<HTMLFormElement>("room");
   const tabs = document.querySelectorAll<HTMLInputElement>("input[name=tab]");
   let selected: string | null = null;
   /** Change being made with the pointer or a slider, not kept yet. */
   let draft: Design | null = null;
+  let hasCamera = false;
+  void cameraWay.then((way) => (hasCamera = way !== null));
 
   const current = () => design().items.find(({ uid }) => uid === selected);
 
@@ -61,6 +67,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     const item = current();
     if (item) commit(updateItem(design(), { ...item, ...edit }));
   };
+  const fitted = createFitted(design, roomName, change);
   const preview = (edit: Partial<Item>) => {
     const item = current();
     if (!item) return;
@@ -87,7 +94,14 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
             base.position[2] - shift * Math.sin((base.yaw * Math.PI) / 180),
           ]
         : [0, BACK + depth / 2];
-    const heights = { floor: 0, ceiling: 0, wall: 1.2, surface: stage.heightAt(x, z, "") };
+    const isGlass = findPiece(id)!.opening === "glass";
+    const heights = { floor: 0, ceiling: 0, wall: isGlass ? 0.9 : 1.2, surface: stage.heightAt(x, z, "") };
+    // Curtains go to the window that is being edited.
+    if (id === "curtain" && base && isWindow(base)) {
+      const curtain = { ...curtainFor(base, design().room), ...extra };
+      commit({ ...design(), items: [...design().items, curtain] });
+      return select(curtain.uid);
+    }
     const item = createItem(id, [x, heights[mount], mount === "wall" ? BACK : z], extra);
     commit({ ...design(), items: [...design().items, settleInGap(item, design())] });
     select(item.uid);
@@ -113,8 +127,32 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     select(null);
   };
 
+  /** What does not fit. Each warning leads to its piece. */
+  const refreshFit = () => {
+    const warnings = checkFit(design());
+    get("fit").classList.toggle("has-warnings", warnings.length > 0);
+    get("fit-title").textContent = warnings.length
+      ? `¿Cabe? ${warnings.length} ${warnings.length === 1 ? "aviso" : "avisos"}`
+      : "¿Cabe? Todo en orden";
+    get("fit-list").replaceChildren(
+      ...warnings.map(({ uid, text }) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.addEventListener("click", () => select(uid));
+        const item = document.createElement("li");
+        item.append(button);
+        return item;
+      }),
+    );
+    get("fit-hint").textContent = warnings.length
+      ? "Toca un aviso para ir a su pieza."
+      : "Se miran los choques, las puertas, el paso de 60 cm y el sitio para abrir cada mueble.";
+  };
+
   const refresh = () => {
     const { items, room } = design();
+    refreshFit();
     if (selected && !current()) {
       selected = null;
       stage.select(null);
@@ -131,7 +169,6 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     field(pieceForm, "uid").value = selected ?? "";
     for (const name of [...AXES, "ground", "floor"] as const)
       field(roomForm, name).value = String(room[name]);
-    field(roomForm, "window").value = room.window ?? "left";
     for (const wall of WALLS) {
       field(roomForm, `wall-${wall}`).value = room.walls[wall];
       field(roomForm, `cover-${wall}`).value = room.coverings?.[wall] ?? "";
@@ -153,8 +190,11 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       scale: !isCustom,
       size: isCustom,
       colors: isCustom && piece.colorNames.length > 0,
+      finish: isCustom && piece.finishes !== undefined,
       pattern: item.id === "rug",
       image: item.id === "rug" || item.id === "picture",
+      fitted: item.modules !== undefined,
+      camera: hasCamera && (piece.mount === "floor" || piece.mount === "surface"),
     };
     pieceForm.querySelectorAll<HTMLElement>("[data-for]").forEach((part) => {
       part.hidden = !visible[part.dataset.for!];
@@ -172,6 +212,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     field(pieceForm, "yaw").value = String(item.yaw);
     field(pieceForm, "scale").value = String(Math.round(item.scale * 100));
     refreshOutputs();
+    if (item.modules) fitted.refresh(item);
     if (!isCustom) return;
     showSize(pieceForm, piece, item.size!);
     [0, 1].forEach((index) => {
@@ -182,6 +223,13 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       input.value = item.colors![index]!;
       input.parentElement!.querySelector("span")!.textContent = name;
     });
+    if (piece.finishes) {
+      fillSelect(
+        field<HTMLSelectElement>(pieceForm, "finish"),
+        piece.finishes.map((finish) => [finish, FINISHES[finish]]),
+      );
+      field(pieceForm, "finish").value = item.finish ?? piece.finishes[0]!;
+    }
     field(pieceForm, "pattern").value = item.pattern ?? "plain";
     field(pieceForm, "round").checked = Boolean(item.round);
   };
@@ -213,7 +261,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   const library = createLibrary(addArticle, notify);
   const openItem = createItemAssistant((article) => {
     addArticle(article);
-    library.keep(article);
+    void library.keep(article);
   });
   get<HTMLInputElement>("item-file").addEventListener("change", async ({ currentTarget }) => {
     const input = currentTarget as HTMLInputElement;
@@ -265,7 +313,6 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   listPieces("Objetos del salón de ejemplo", objects);
   fillSelect(field<HTMLSelectElement>(pieceForm, "pattern"), Object.entries(PATTERNS));
   fillSelect(field<HTMLSelectElement>(roomForm, "floor"), Object.entries(FLOORS));
-  fillSelect(field<HTMLSelectElement>(roomForm, "window"), Object.entries(WINDOWS));
   for (const wall of WALLS)
     fillSelect(field<HTMLSelectElement>(roomForm, `cover-${wall}`), [
       ["", "Pintura"],
@@ -296,6 +343,7 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
     if (name === "id") {
       return commit(updateItem(design(), swapPiece(item, value)));
     }
+    if (name === "finish") return change({ finish: value as Finish });
     if (name === "pattern") return change({ pattern: value as Pattern });
     if (name === "round") return change({ round: input.checked });
     if (name === "image") return void setPhoto(input);
@@ -327,6 +375,16 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
   });
   get("duplicate").addEventListener("click", duplicate);
   get("remove").addEventListener("click", remove);
+  get("open-camera").addEventListener("click", async () => {
+    const model = selected && stage.models.get(selected);
+    if (!model) return;
+    try {
+      await showInCamera(model.root);
+    } catch (error) {
+      console.warn("[casa-3d] No se abrió la cámara", error);
+      notify("No se pudo abrir la cámara. Comprueba que tiene permiso.");
+    }
+  });
   get("clear-image").addEventListener("click", () => change({ image: undefined }));
 
   /** Moves a piece with the keyboard. Returns whether the key did something. */
@@ -369,5 +427,6 @@ export const createEditor = ({ stage, design, commit, notify }: EditorHost) => {
       if (uid === selected) preview({ position });
     },
     drop: keepDraft,
+    keepArticles: (articles: Article[]) => library.keep(...articles),
   };
 };

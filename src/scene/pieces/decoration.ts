@@ -163,7 +163,7 @@ const curtain: Builder = ({ size: [width, height, depth], colors, part }) => {
   fabric.side = DoubleSide;
   const rod = height - 0.02;
   part(new CylinderGeometry(0.012, 0.012, width, 16).rotateZ(Math.PI / 2), [0, rod, 0], metal);
-  const wide = width * 0.36;
+  const wide = Math.min(0.5, width * 0.36);
   for (const side of SIDES) {
     part(new SphereGeometry(0.02, 16, 12), [side * (width / 2 - 0.02), rod, 0], metal);
     part(folds(wide, height - 0.03, depth * 0.8), [side * (width / 2 - 0.03 - wide / 2), 0, 0], fabric);

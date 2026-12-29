@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { Vec3 } from "../src/data/objects";
-import { createItem, emptyDesign } from "../src/design/design";
+import { emptyDesign } from "../src/data/salon";
+import { createItem } from "../src/design/design";
 import { footprint } from "../src/design/placement";
 import { moveApart, seatAround } from "../src/photo/arrange";
 

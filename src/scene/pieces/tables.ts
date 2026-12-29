@@ -5,11 +5,11 @@ import { legs, METAL, SIDES, splayedLegs } from "./workshop";
 import type { Builder } from "./workshop";
 
 const table: Builder = (workshop) => {
-  const { size, colors, box } = workshop;
+  const { size, colors, main, box } = workshop;
   const [width, height, depth] = size;
   const frame = wood(colors[1]!);
   const thickness = 0.035;
-  box([width, thickness, depth], [0, height - thickness / 2, 0], wood(colors[0]!));
+  box([width, thickness, depth], [0, height - thickness / 2, 0], main);
   legs(workshop, height - thickness, 0.055, frame);
   const apron = Math.min(0.08, height * 0.15);
   for (const side of SIDES) {
@@ -19,8 +19,8 @@ const table: Builder = (workshop) => {
 };
 
 /** Round table on a single flared foot. */
-const roundTable: Builder = ({ size: [width, height, depth], colors, part }) => {
-  part(disc(width, 0.03, depth, 0.012), [0, height - 0.03, 0], wood(colors[0]!));
+const roundTable: Builder = ({ size: [width, height, depth], colors, main, part }) => {
+  part(disc(width, 0.03, depth, 0.012), [0, height - 0.03, 0], main);
   const foot = Math.min(width, depth) * 0.29;
   const profile = [
     [0, 0],
@@ -39,23 +39,22 @@ const roundTable: Builder = ({ size: [width, height, depth], colors, part }) => 
 };
 
 const coffeeTable: Builder = (workshop) => {
-  const { size, colors, box } = workshop;
+  const { size, colors, main, box } = workshop;
   const [width, height, depth] = size;
-  box([width, 0.04, depth], [0, height - 0.02, 0], wood(colors[0]!));
-  box([width - 0.14, 0.02, depth - 0.14], [0, 0.13, 0], wood(colors[0]!));
+  box([width, 0.04, depth], [0, height - 0.02, 0], main);
+  box([width - 0.14, 0.02, depth - 0.14], [0, 0.13, 0], main);
   legs(workshop, height - 0.04, 0.05, wood(colors[1]!));
 };
 
 const roundCoffeeTable: Builder = (workshop) => {
-  const { size, colors, part } = workshop;
+  const { size, colors, main, part } = workshop;
   const [width, height, depth] = size;
   splayedLegs(workshop, height - 0.03, 0.045, 0.7, wood(colors[1]!));
-  part(disc(width, 0.035, depth, 0.014), [0, height - 0.035, 0], wood(colors[0]!));
+  part(disc(width, 0.035, depth, 0.014), [0, height - 0.035, 0], main);
 };
 
 /** Desk with drawers on its right. */
-const desk: Builder = ({ size: [width, height, depth], colors, box }) => {
-  const top = wood(colors[0]!);
+const desk: Builder = ({ size: [width, height, depth], colors, main: top, box }) => {
   const frame = wood(colors[1]!);
   const thickness = 0.03;
   const chest = Math.min(0.42, width * 0.36);

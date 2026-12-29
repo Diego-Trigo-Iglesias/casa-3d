@@ -36,7 +36,6 @@ export const footprint = (item: Item) => {
 /** Nearest valid place for a piece: inside the room and held by what should hold it. */
 export const settle = (item: Item, room: RoomSpec): Item => {
   const bounds = roomBounds(room);
-  const [width, height, depth] = sizeOf(item);
   const [x, y, z] = item.position;
   const mount = mountOf(item);
 
@@ -49,6 +48,11 @@ export const settle = (item: Item, room: RoomSpec): Item => {
     ];
     const { yaw } = walls.reduce((nearest, wall) => (wall.gap < nearest.gap ? wall : nearest));
     const isSide = yaw % 180 !== 0;
+    // A curtain or a door cannot be larger than its wall, unlike furniture, which would show that it does not fit.
+    const size = item.size?.with(0, Math.min(item.size[0], isSide ? room.depth : room.width)) as
+      Vec3 | undefined;
+    if (size) size[1] = Math.min(size[1], room.height);
+    const [width, height, depth] = size ?? sizeOf(item);
     const flush = depth / 2 + 0.003;
     const along = isSide
       ? clamp(z, bounds.back + width / 2, bounds.front - width / 2)
@@ -61,11 +65,12 @@ export const settle = (item: Item, room: RoomSpec): Item => {
     }[yaw]!;
     const position: Vec3 = [
       isSide ? fixed : along,
-      clamp(y, 0, room.height - height),
+      findPiece(item.id)!.stands ? 0 : clamp(y, 0, room.height - height),
       isSide ? along : fixed,
     ];
-    return { ...item, yaw, position };
+    return { ...item, ...(size && { size }), yaw, position };
   }
+  const [, height] = sizeOf(item);
 
   const half = footprint(item);
   const heights = { floor: 0, surface: clamp(y, 0, room.height - height), ceiling: room.height - height };
@@ -88,7 +93,13 @@ export const settleInGap = (item: Item, { room, items }: Design): Item => {
   const wanted = settle(item, room);
   const isHung = mountOf(item) === "wall";
   if (!isHung && !isObstacle(item)) return wanted;
-  const rivals = items.filter((other) => isObstacle(other) || (isHung && mountOf(other) === "wall"));
+  // Curtains go in front of a window.
+  const isPair = (other: Item) =>
+    [item, other].some(({ id }) => id === "curtain") &&
+    [item, other].some(({ id }) => findPiece(id)!.opening === "glass");
+  const rivals = items.filter(
+    (other) => isObstacle(other) || (isHung && mountOf(other) === "wall" && !isPair(other)),
+  );
   // On the walls the height also counts: a shelf fits above a sofa, but not across a wardrobe.
   const isFree = (spot: Item) =>
     rivals.every((other) => {
@@ -135,11 +146,23 @@ export const ridersOf = (items: Item[], support: Item) => {
   });
 };
 
+/** The curtains in front of a window move with it. */
+const curtainsOf = (items: Item[], window: Item) =>
+  findPiece(window.id)!.opening === "glass"
+    ? items.filter(
+        (item) =>
+          item.id === "curtain" &&
+          item.yaw === window.yaw &&
+          Math.abs(toLocal(window, item.position)[0]) < sizeOf(window)[0] / 2,
+      )
+    : [];
+
 /** Replaces a piece and carries along whatever stands on it. */
 export const updateItem = (design: Design, changed: Item): Design => {
   const before = design.items.find(({ uid }) => uid === changed.uid)!;
   const after = settle(changed, design.room);
   const riders = new Set(ridersOf(design.items, before).map(({ uid }) => uid));
+  const curtains = new Set(curtainsOf(design.items, before).map(({ uid }) => uid));
   const [oldWidth, oldHeight, oldDepth] = sizeOf(before);
   const [width, height, depth] = sizeOf(after);
   const angle = radians(after.yaw);
@@ -159,6 +182,12 @@ export const updateItem = (design: Design, changed: Item): Design => {
 
   const items = design.items.map((item) => {
     if (item.uid === changed.uid) return after;
+    // They may reach the floor, so their height does not depend on the one of the window.
+    if (curtains.has(item.uid))
+      return settle(
+        { ...carry(item), position: carry(item).position.with(1, item.position[1]) as Vec3 },
+        design.room,
+      );
     return riders.has(item.uid) ? carry(item) : item;
   });
   return { ...design, items };

@@ -5,6 +5,7 @@ import { dress } from "../photo/dress";
 import { balance, crop, findSubject, openImage } from "../photo/image";
 import type { Subject } from "../photo/image";
 import { guessPieces, suggestSize } from "../photo/suggest";
+import type { Scene } from "../photo/segments";
 import type { Detection, Suggestion } from "../photo/suggest";
 import { field, fillPieces, get, pieceButton, thumb } from "./dom";
 import { readSize, showSize } from "./measures";
@@ -12,8 +13,6 @@ import { createSearch } from "./search";
 
 const PHOTO_LIMIT = 1024;
 const THUMB_LIMIT = 144;
-/** Lower than for a whole room: there is a single thing, and the person confirms what it is. */
-const THRESHOLD = 0.15;
 
 /** Assistant that goes from the photo of an article to a piece. `done` receives it. */
 export const createItemAssistant = (done: (article: Article) => void) => {
@@ -30,7 +29,7 @@ export const createItemAssistant = (done: (article: Article) => void) => {
   /** Part of the photo with the article: among several things, the one that was chosen. */
   const boxOf = (id: string): Detection["box"] =>
     subject?.box ??
-    guesses.find((guess) => guess.id === id)?.box ?? {
+    guesses.find((guess) => kindOf(guess.id) === kindOf(id))?.box ?? {
       xmin: 0,
       ymin: 0,
       xmax: photo!.width,
@@ -59,8 +58,8 @@ export const createItemAssistant = (done: (article: Article) => void) => {
     );
   };
 
-  const receive = (seen: Detection[] | null) => {
-    guesses = guessPieces(seen ?? []);
+  const receive = (scene: Scene | null) => {
+    guesses = guessPieces(scene?.detections ?? []);
     const [guess] = guesses;
     // What the person has already chosen is not touched.
     if (kind.value) return "";
@@ -81,15 +80,16 @@ export const createItemAssistant = (done: (article: Article) => void) => {
     form.reset();
     refresh();
     dialog.showModal();
-    search.start(image, THRESHOLD, [], receive);
+    search.start(image, receive);
   };
 
   const create = () => {
     const piece = chosen();
     if (!photo || !piece) return;
     const box = boxOf(piece.id);
+    const has = subject?.has ?? guesses.find(({ id }) => kindOf(id) === kindOf(piece.id))?.has;
     const pixels = balance(photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height));
-    const { colors, image } = dress({ id: piece.id, box }, photo, pixels, subject);
+    const { colors, image } = dress({ id: piece.id, box, has }, photo, pixels);
     const size = readSize(form, piece, piece.size);
     const picture = piece.id === "rug" ? crop(photo, box) : image;
     const article: Article = {
@@ -114,6 +114,8 @@ export const createItemAssistant = (done: (article: Article) => void) => {
   });
   get("item-cancel").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
+    // The notice can arrive late, with the next photo already open.
+    if (dialog.open) return;
     search.stop();
     photo = null;
   });

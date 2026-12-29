@@ -13,26 +13,34 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 ## Qué se puede hacer
 
-**Partir de una foto.** Elige una imagen de tu habitación, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. Los cuadros conservan su imagen, y las sillas quedan alineadas con su mesa y mirando hacia ella. Si se le escapa algo, lo señalas tú con un recuadro sobre la foto. Si la foto es de una esquina, un botón busca la arista entre las dos paredes. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
+**Partir de una foto.** Elige una imagen de tu habitación, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, las puertas y las ventanas, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. El suelo y las paredes también toman su color. Los cuadros y las alfombras conservan su imagen, y las sillas quedan alineadas con su mesa y mirando hacia ella. Si se le escapa algo, lo señalas tú con un recuadro sobre la foto. Si la foto es de una esquina, un botón busca la arista entre las dos paredes. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
 
 **Decorarla.**
 
-- Añadir entre 62 piezas de salón, dormitorio, cocina, baño y decoración, con buscador, y ajustar sus medidas y colores.
+- Añadir entre 66 piezas de salón, dormitorio, cocina, baño y decoración, con buscador, y ajustar sus medidas, colores y material: tela, terciopelo, piel, madera, lacado, mármol o cristal.
+- Poner puertas y ventanas: abren su hueco en la pared, llevan sus cortinas y deciden por dónde entra el sol.
 - Arrastrar, girar, duplicar y quitar. Lo que está sobre una mesa o una balda se mueve con ella.
 - Cambiar un sofá, una silla o una mesa por otra de sus formas sin perder el color ni las medidas.
 - Poner una imagen tuya en una alfombra o en un cuadro.
 - Empezar con una habitación vacía a medida y dar a cada pared su color y su acabado: pintura, madera, piedra o ladrillo.
 - Añadir un artículo desde su foto: Casa 3D propone qué es, te deja elegir la forma más parecida, toma sus colores y crea la pieza con las medidas que indiques.
 - Guardar esos artículos en «Mis artículos» para usarlos en otras habitaciones.
-- Cambiar el suelo, las medidas de la sala y la pared de la ventana.
+- Cambiar el suelo y las medidas de la sala.
 - Alternar entre la vista 3D, el plano, el día y la noche.
-- Deshacer y rehacer, descargar una imagen o exportar el proyecto a un archivo. La sala también se guarda en el navegador.
+- Guardar varias habitaciones, que se quedan en el navegador, y seguir sin conexión después de la primera visita.
+- Deshacer y rehacer, y llevarte una copia de todo a otro equipo.
+
+**Saber si cabe.** «¿Cabe?» repasa la habitación en cada cambio: muebles que chocan, puertas que tropiezan al abrirse, armarios sin sitio delante, ventanas tapadas y piezas a las que no se llega desde la puerta con 60 cm de paso.
+
+**Hacerlo a medida.** El armario a medida se divide en módulos con barras, baldas o cajones, con puertas batientes, correderas o sin ellas. El precio cambia mientras lo diseñas, con las tarifas de cada taller, y el presupuesto se imprime o se guarda en PDF.
+
+![Un armario a medida: se abre, gana un módulo, cambia a puertas correderas y se ve de noche](docs/demo.gif)
+
+**Enseñarlo.** Compara la foto con la habitación desde el mismo punto de vista, comparte un enlace que lleva la sala dentro, descarga una imagen o el modelo en 3D (GLB), y mira una pieza en tu casa con la cámara del móvil.
 
 ![La misma habitación en plano](docs/plan.jpg)
 
 **Ver el salón de ejemplo.** Tiene 20 objetos escaneados para mirar de cerca, con sus texturas, en arcilla o con la malla. Cada uno tiene su enlace, por ejemplo [`#chess-set`](https://diego-trigo-iglesias.github.io/casa-3d/#chess-set).
-
-![Recorrido por el salón, el ajedrez en arcilla y en malla, y el cambio a la noche](docs/demo.gif)
 
 | Día                                                                            | Noche                                                                 |
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
@@ -46,18 +54,20 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 1. La pared del fondo se busca como el contorno que mejor sigue los cambios de color de la foto, sin contar lo que tapan los muebles. En la foto de una esquina se busca la arista, y el ángulo de la cámara decide cómo salen de ella las cuatro juntas. Está en `src/photo/corners.ts`.
 2. Las cuatro esquinas dan la posición de la cámara y el ancho de la pared, a partir de la altura del techo. Si hay sillas enteras a la vista, su tamaño, que casi no varía, da también la altura del techo y la inclinación de la cámara. Está en `src/photo/geometry.ts` y `src/photo/suggest.ts`.
-3. Un detector trabaja aparte, sin frenar la página, y devuelve un recuadro por mueble. Mira la foto entera y después la parte de abajo en dos mitades, para no perder lo que está lejos. Las tres vistas se analizan a la vez, en dos o tres hilos. Está en `src/photo/detector.worker.ts`.
-4. Cada recuadro se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Las mesas y las sillas se sitúan por su altura cuando no se les ven las patas (`src/photo/suggest.ts`), y al final se alinean entre sí (`src/photo/arrange.ts`).
+3. Un detector trabaja aparte, sin frenar la página, y devuelve la silueta de cada mueble, del suelo y de las paredes en una sola pasada. La silueta dice de dónde leer los colores y qué parte de la foto es alfombra. Está en `src/photo/detector.worker.ts` y `src/photo/segments.ts`.
+4. Cada silueta se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Las mesas y las sillas se sitúan por su altura cuando no se les ven las patas (`src/photo/suggest.ts`), y al final se alinean entre sí (`src/photo/arrange.ts`).
 
 **De un artículo a una pieza.** Si el fondo de la foto es liso, el artículo se separa de él para leer sus colores y sus proporciones (`src/photo/image.ts` y `src/photo/dress.ts`). El mismo detector propone el tipo y tú lo confirmas.
 
 **Muebles.** Las piezas se generan con código, no se descargan: `src/scene/pieces/` construye las formas y `src/scene/materials.ts` dibuja la madera, la tela, la baldosa y el yeso.
 
-**Luz.** Mientras algo se mueve se dibuja una imagen por fotograma. Cuando se detiene, la escena se dibuja hasta 96 veces más (48 en móvil) y se calcula la media. En cada una cambian la posición de las luces dentro de su tamaño real y el desplazamiento de la cámara dentro del píxel. La media da sombras suaves, oclusión ambiental y bordes limpios. La luz que rebota en la sala se captura en un mapa de entorno, en dos pasadas.
+**Luz.** Mientras algo se mueve se dibuja una imagen por fotograma. Cuando se detiene, la escena se dibuja hasta 96 veces más (48 en móvil) y se calcula la media. En cada una cambian la posición de las luces dentro de su tamaño real y el desplazamiento de la cámara dentro del píxel. La media da sombras suaves, oclusión ambiental y bordes limpios. La luz que rebota se mide en una rejilla de puntos por toda la sala, así que una pared de color tiñe lo que tiene cerca. El sol entra por la ventana más grande, y sin ventanas se encienden las lámparas.
+
+**Comprobaciones y precio.** Son cálculos sin dibujo, con sus tests: `src/design/fit.ts` recorre el suelo libre desde las puertas con el ancho de una persona, y `src/design/quote.ts` da a la vez las piezas del armario y su precio, para que lo que se ve y lo que se cobra coincidan.
 
 **Velocidad.**
 
-- La primera visita descarga unos 230 KB. El detector (hasta 36 MB) solo se carga con la primera foto, y los modelos del salón de ejemplo (11 MB) solo al abrirlo.
+- La primera visita descarga unos 250 KB. El detector (unos 30 MB) solo se carga con la primera foto, y los modelos del salón de ejemplo (11 MB) solo al abrirlo.
 - La aplicación mide el refresco de la pantalla y espera a la tarjeta gráfica antes de darle más trabajo, para que la página responda siempre (`src/scene/Pace.ts`).
 - La resolución baja sola durante el movimiento si el equipo no mantiene la fluidez. La imagen quieta solo la reduce si tardaría más de unos 4 segundos, y la que se descarga la conserva entera.
 - Las sombras solo se redibujan cuando algo cambia, y cada material de una pieza se dibuja en una única llamada.
@@ -66,7 +76,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 ## Privacidad
 
-No hay servidor, cuentas ni analítica. El detector se sirve con la propia web, así que la página no contacta con ninguna otra. Las fotos y los proyectos se quedan en tu navegador.
+No hay servidor, cuentas ni analítica. El detector se sirve con la propia web, y la página tiene bloqueada la conexión con cualquier otra (`Content-Security-Policy`). Un enlace para compartir lleva la sala escrita dentro, sin tus fotos. Más en el [aviso legal y la privacidad](https://diego-trigo-iglesias.github.io/casa-3d/legal.html). Las fotos y los proyectos se quedan en tu navegador.
 
 ## Límites
 
@@ -74,7 +84,9 @@ No hay servidor, cuentas ni analítica. El detector se sirve con la propia web, 
 - Funciona mejor con una foto tomada de frente, con la pared del fondo y el suelo a la vista. Las medidas son estimaciones que dependen de la altura del techo; se pueden corregir.
 - Las esquinas propuestas aciertan más en habitaciones vistas de frente. Con muchas ventanas, techos inclinados o la pared casi tapada hay que recolocarlas a mano.
 - Un artículo creado desde su foto es una pieza parecida, no una copia: conserva el tipo, los colores y las medidas, no los detalles de su diseño.
-- Las salas son rectangulares y tienen una ventana, en la pared que elijas. De la foto se lee el color de las paredes, pero no sus ventanas, sus puertas ni su acabado, que se elige a mano.
+- Las salas son rectangulares. De la foto se lee el color de las paredes, pero no su acabado, que se elige a mano. Una ventana pequeña puede salir como cuadro.
+- «¿Cabe?» usa medidas habituales y no sustituye a la normativa. Las tarifas de inicio son un ejemplo, y un presupuesto necesita medir en casa.
+- Ver una pieza con la cámara necesita un iPhone, un iPad o un Android compatible con ARCore.
 - En la foto de una esquina solo se acierta si la arista se ve con claridad. Si no, la aplicación lo dice y hay que colocar los puntos.
 - Solo dan luz las tres primeras lámparas.
 
@@ -103,7 +115,7 @@ Para añadir una pieza, descríbela en `customObjects` (`src/data/objects.ts`; `
 ## Créditos
 
 - Dibujo en 3D: [Three.js](https://threejs.org) (MIT).
-- Detector: [D-FINE](https://github.com/Peterande/D-FINE) entrenado con Objects365, en su [versión ONNX](https://huggingface.co/onnx-community/dfine_s_obj365-ONNX) (Apache 2.0), ejecutado con [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
+- Detector: [EoMT-S](https://huggingface.co/tue-mps/coco_panoptic_eomt_small_640_2x) (MIT), basado en DINOv2 (Apache 2.0) y entrenado con COCO, convertido a 8 bits con `scripts/build-detector.mjs` y ejecutado con [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
 - El salón de ejemplo usa modelos y un suelo de [Poly Haven](https://polyhaven.com), con licencia [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es), comprimidos para la web:
 
 | Objeto                | Modelo                                                                         | Autoría                                |
