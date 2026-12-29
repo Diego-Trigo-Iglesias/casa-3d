@@ -64,23 +64,34 @@ export const crop = (source: HTMLCanvasElement, { xmin, ymin, xmax, ymax }: Box,
 };
 
 /** Largest correction per channel: more than this would invent colours in a dark photo. */
-const MAX_GAIN = 1.8;
+const MAX_GAIN = 2.2;
+/** They shine: their white says nothing about how well lit the rest is. */
+const LIGHTS = ["Window", "Lamp", "Television"];
+/** Ceilings are white almost everywhere, unless they are as warm as wood, but get less light than the walls. */
+const isWhitish = (color: number[]) => Math.min(...color) > Math.max(...color) * 0.5;
+const CEILING_WHITE = 205;
 
-/** Takes the brightest parts as white, to get the colour of things without the tint of the lamps. */
-export const balance = (image: ImageData) => {
-  const { data, width, height } = image;
-  const histograms = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
-  for (let i = 0; i < data.length; i += 4)
-    histograms.forEach((histogram, channel) => histogram[data[i + channel]!]!++);
-  const gains = histograms.map((histogram) => {
-    let level = 255;
-    for (let brighter = 0; level > 1 && brighter < width * height * 0.03; level--)
-      brighter += histogram[level]!;
-    return Math.min(MAX_GAIN, 255 / level);
-  });
-  // Only a part of the tint: walls are often painted in a warm colour.
+/** How much each channel lacks for white things to be white. */
+export const gainsOf = (image: ImageData, labelAt: Scene["labelAt"] = () => undefined) => {
+  const ceiling = medianColor(image, (x, y) => labelAt(x, y) === "Ceiling", 0.7);
+  const isKnown = ceiling !== null && isWhitish(ceiling);
+  const brightest =
+    (isKnown && ceiling) ||
+    medianColor(image, (x, y) => !LIGHTS.includes(labelAt(x, y) ?? ""), 0.97) ||
+    medianColor(image, () => true, 0.97)!;
+  const gains = brightest.map((level) =>
+    Math.min(MAX_GAIN, Math.max(1, (isKnown ? CEILING_WHITE : 255) / Math.max(1, level))),
+  );
+  // Without a ceiling, only a part of the tint: walls are often painted in a warm colour.
+  const share = isKnown ? 0.75 : 1 / 3;
   const mean = gains.reduce((sum, gain) => sum + gain, 0) / 3;
-  gains.forEach((gain, channel) => (gains[channel] = (gain + mean * 2) / 3));
+  return gains.map((gain) => gain * share + mean * (1 - share));
+};
+
+/** The photo as if a white light shone on everything, to get the colour of things without that of the lamps. */
+export const balance = (image: ImageData, labelAt?: Scene["labelAt"]) => {
+  const { data, width, height } = image;
+  const gains = gainsOf(image, labelAt);
   const result = new ImageData(width, height);
   // Values above 255 are clamped by the array itself.
   for (let i = 0; i < data.length; i++) result.data[i] = i % 4 === 3 ? 255 : data[i]! * gains[i % 4]!;
@@ -177,6 +188,15 @@ const COVERED: Record<string, Covering> = {
   "Wood wall": "wood",
 };
 
+/** The whitest paint does not send back all the light. */
+const WHITEST = 236;
+/** No paint for walls is as vivid as the light of a bulb makes it look. */
+const toPaint = (color: number[]) => {
+  const brightest = Math.max(...color);
+  const share = Math.min(1, WHITEST / brightest);
+  return color.map((value) => Math.round(Math.max(value, brightest * 0.42) * share));
+};
+
 /** Colours and finish of the walls and the floor. `isFloor`: whether a point is on the floor, by its place. */
 export const readLook = (
   image: ImageData,
@@ -215,10 +235,10 @@ export const readLook = (
   const known = back.color ?? left.color ?? right.color ?? [239, 233, 223];
   const side = left.color ?? right.color ?? known;
   const walls = {
-    back: toHex(known),
-    left: toHex(side),
-    right: toHex(right.color ?? side),
-    front: toHex(side),
+    back: toHex(toPaint(known)),
+    left: toHex(toPaint(side)),
+    right: toHex(toPaint(right.color ?? side)),
+    front: toHex(toPaint(side)),
   };
   const seen: Partial<Record<Wall, string>> = { back: back.label, left: left.label, right: right.label };
   const coverings = Object.fromEntries(

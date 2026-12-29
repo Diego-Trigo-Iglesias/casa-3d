@@ -6,6 +6,9 @@ import { fittedWardrobe } from "./fitted";
 import { glass, legs, METAL, SIDES } from "./workshop";
 import type { Builder } from "./workshop";
 
+/** Metres from the fronts to the body behind them. */
+const JOINT = 0.0008;
+
 /** Piece with a body and fronts in a grid: chests, bedside tables, sideboards and wardrobes. */
 const cabinet =
   ({
@@ -25,7 +28,8 @@ const cabinet =
     const body = wood(colors[1]!);
     const metal = plain(METAL, 0.35, 0.7);
     legs(workshop, foot, 0.04, body);
-    box([width, height - foot, depth - 0.02], [0, (height + foot) / 2, -0.01], body);
+    // Shallow joints: deeper ones catch reflections that nothing blocks.
+    box([width, height - foot, depth - JOINT], [0, (height + foot) / 2, -JOINT / 2], body);
     const columns = Math.max(1, Math.round(width / column));
     const rows = isDoor ? 1 : Math.max(1, Math.round((height - foot) / row));
     const wide = (width - 0.03) / columns;

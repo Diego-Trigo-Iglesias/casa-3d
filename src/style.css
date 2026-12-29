@@ -5,6 +5,8 @@
   --line: rgb(246 241 234 / 22%);
   --accent: #f0c391;
   --gap: clamp(12px, 2vw, 24px);
+  --panel: min(360px, 44vw);
+  --dock: calc(60px + env(safe-area-inset-bottom));
   font-family: system-ui, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
   background: #1d1a17;
@@ -64,6 +66,7 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   min-height: 44px;
   padding: 0 18px;
   border: 1px solid var(--line);
@@ -75,9 +78,24 @@ a {
   cursor: pointer;
 }
 
-.button:hover,
-.objects button:hover:enabled {
+.button:hover {
   border-color: var(--accent);
+}
+
+.button.square {
+  width: 44px;
+  padding: 0;
+}
+
+.icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .button[aria-pressed="true"] {
@@ -110,61 +128,89 @@ a {
 
 .top-actions {
   display: flex;
+  margin-left: auto;
   gap: 8px;
 }
 
-.objects {
-  position: fixed;
-  inset: auto 0 max(var(--gap), env(safe-area-inset-bottom));
-  transition: opacity 0.3s;
-}
-
-.objects ul {
-  display: flex;
-  gap: 8px;
-  padding: 4px var(--gap);
-  overflow-x: auto;
-  scrollbar-width: none;
-  list-style: none;
-}
-
-.objects button {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  border-radius: 22px;
+.top .segments {
+  margin-inline: auto;
   background: var(--surface);
-  font-size: 0.9375rem;
-  white-space: nowrap;
+}
+
+[data-state="unsupported"] :is(.dock, .segments, .top-actions) {
+  display: none;
+}
+
+/* The four things that can be done, always in the same place. */
+.dock {
+  position: fixed;
+  z-index: 2;
+  inset: auto 0 0;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  height: var(--dock);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #1d1a17;
+}
+
+.dock button {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
 }
 
-.objects button:disabled {
-  opacity: 0.45;
-  cursor: progress;
+.dock button:hover {
+  color: var(--accent);
 }
 
-.has-focus .objects,
-.is-decorating .objects,
-[data-state="unsupported"] .objects,
-[data-state="unsupported"] .top-actions button {
-  visibility: hidden;
-  opacity: 0;
+.dock button[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+.dock .icon {
+  width: 26px;
+  height: 26px;
+}
+
+.count {
+  position: absolute;
+  top: 4px;
+  left: calc(50% + 8px);
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #1d1a17;
+  font-size: 0.75rem;
+  line-height: 18px;
 }
 
 .panel {
   position: fixed;
   z-index: 1;
-  inset: auto 0 0;
+  inset: auto 0 var(--dock);
   display: grid;
-  gap: 14px;
-  max-height: 52dvh;
-  padding: 18px 18px max(18px, env(safe-area-inset-bottom));
+  align-content: start;
+  gap: 8px;
+  height: 48dvh;
+  padding: 0 16px 18px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-top: 1px solid var(--line);
-  border-radius: 20px 20px 0 0;
-  background: var(--surface);
-  backdrop-filter: blur(14px);
+  background: #1d1a17;
 }
 
 .panel:focus {
@@ -180,10 +226,20 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin-inline: -16px;
+  padding: 4px 8px 0 16px;
+  background: inherit;
+}
+
+.panel-head .button {
+  border-color: transparent;
 }
 
 .panel h2 {
-  font-size: 1.375rem;
+  font-size: 1.125rem;
   line-height: 1.2;
 }
 
@@ -192,41 +248,16 @@ a {
   line-height: 1.5;
 }
 
-.panel dl {
-  display: grid;
-  gap: 6px;
-}
-
-.panel dl div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.panel dt {
-  color: var(--muted);
-}
-
-.panel dd {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
 .segments {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  min-width: 0;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 22px;
 }
 
-/* Four names of different length: each one takes the room it needs. */
-.segments:has(label:nth-of-type(4)) {
-  grid-template-columns: repeat(4, auto);
-}
-
-.segments:has(label:nth-of-type(4)) span {
-  font-size: 0.875rem;
+.segments label {
+  flex: 1 1 auto;
 }
 
 .segments legend,
@@ -254,9 +285,11 @@ a {
   display: grid;
   place-items: center;
   min-height: 44px;
+  padding-inline: 12px;
   border-radius: 22px;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .segments input:checked + span {
@@ -269,9 +302,11 @@ a {
   outline-offset: 2px;
 }
 
-.walls .button {
-  width: 100%;
-  margin-top: 8px;
+/* Computers have no camera to point at the room. */
+@media (pointer: fine) {
+  #take-photo {
+    display: none;
+  }
 }
 
 .pair {
@@ -280,74 +315,156 @@ a {
   gap: 8px;
 }
 
-/* The object stays visible above the sheet (portrait) or beside the panel. */
+.message {
+  position: fixed;
+  z-index: 4;
+  pointer-events: none;
+  inset: auto var(--gap) calc(var(--dock) + 12px);
+  width: fit-content;
+  max-width: 46ch;
+  margin-inline: auto;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--surface);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.message:empty {
+  display: none;
+}
+
+/* On a phone held upright, the room is above and what changes it is below. */
 @media (max-width: 767px) and (orientation: portrait) {
-  .has-focus #scene {
-    height: 56dvh;
+  .top {
+    flex-wrap: wrap;
   }
 
-  /* The panel takes the bottom: the notices go under the header. */
-  :is(.has-focus, .is-decorating) .message {
-    inset-block: 72px auto;
+  .top .segments {
+    order: 1;
   }
 
-  /* The same height in every section, so that the room does not jump. */
-  .editor {
-    height: 52dvh;
-  }
-
-  /* Between the header and the panel, so that the plan of a deep room is seen whole. */
-  .is-decorating #scene {
-    top: 64px;
-    height: calc(48dvh - 48px);
-  }
-}
-
-@media (min-width: 768px), (orientation: landscape) {
-  .panel {
-    inset: 50% var(--gap) auto auto;
-    width: min(340px, 42vw);
-    max-height: calc(100dvh - 2 * var(--gap) - 120px);
-    padding: 22px;
-    border: 1px solid var(--line);
-    border-radius: 20px;
-    transform: translateY(-50%);
-  }
-}
-
-@media (max-height: 480px) and (orientation: landscape) {
-  .panel {
-    top: 0;
-    right: 0;
-    z-index: 3;
-    height: 100dvh;
-    max-height: none;
-    padding: 14px;
-    border-radius: 0;
-    transform: none;
-  }
-
-  /* The panel takes the whole height: the buttons that leave the editor stay beside it. */
-  .is-decorating .top {
-    right: calc(min(340px, 42vw) + var(--gap));
-    justify-content: end;
-  }
-
-  .is-decorating .top h1,
-  .is-decorating .source {
+  .top h1,
+  .has-panel .top .segments {
     display: none;
   }
+
+  #scene {
+    height: calc(100% - var(--dock));
+  }
+
+  .has-panel #scene {
+    height: calc(52dvh - var(--dock));
+  }
+
+  /* Neither the header nor the chooser covers the plan. */
+  [data-view="plan"] #scene {
+    top: 116px;
+    height: calc(100% - 116px - var(--dock));
+  }
+
+  .has-panel[data-view="plan"] #scene {
+    top: 64px;
+    height: calc(52dvh - 64px - var(--dock));
+  }
+
+  .has-panel .message {
+    inset-block: 68px auto;
+  }
+
+  .panel .tab {
+    gap: 10px;
+  }
 }
 
-.editor {
-  align-content: start;
+/* With more width, the panel goes beside the room. */
+@media (min-width: 768px), (orientation: landscape) {
+  .panel {
+    inset: calc(var(--gap) + 60px) var(--gap) var(--gap) auto;
+    width: var(--panel);
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+
+  .dock {
+    inset: auto 0 max(var(--gap), env(safe-area-inset-bottom));
+    width: fit-content;
+    height: auto;
+    margin-inline: auto;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+
+  .dock button {
+    min-width: 84px;
+    min-height: 56px;
+  }
+
+  .has-panel :is(.dock, .message) {
+    right: calc(var(--panel) + var(--gap));
+  }
+
+  .message {
+    bottom: calc(var(--gap) + 84px);
+  }
 }
 
-/* From the top: centred, it would jump while searching. */
-@media (min-width: 768px) and (min-height: 481px), (orientation: landscape) and (min-height: 481px) {
-  .editor {
-    top: calc(var(--gap) + 60px);
-    transform: none;
+/* A phone on its side: the menu goes down the edge, so that it does not cover the room. */
+@media (max-height: 480px) and (orientation: landscape) {
+  #scene {
+    left: calc(76px + env(safe-area-inset-left));
+    width: calc(100% - 76px - env(safe-area-inset-left));
+  }
+
+  [data-view="plan"] #scene {
+    top: 64px;
+    height: calc(100% - 64px);
+  }
+
+  .top {
+    left: calc(84px + env(safe-area-inset-left));
+  }
+
+  .top h1,
+  .has-panel .top .segments {
+    display: none;
+  }
+
+  .dock {
+    inset: 0 auto 0 0;
+    grid-auto-flow: row;
+    grid-auto-rows: 1fr;
+    width: calc(76px + env(safe-area-inset-left));
+    margin: 0;
+    padding: 4px 4px 4px env(safe-area-inset-left);
+    border-width: 0 1px 0 0;
+    border-radius: 0;
+  }
+
+  .has-panel .dock {
+    right: auto;
+  }
+
+  .dock button {
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  .panel {
+    inset: 0 0 0 auto;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+
+  .has-panel .top {
+    right: calc(var(--panel) + var(--gap));
+  }
+
+  .message {
+    left: calc(84px + env(safe-area-inset-left));
+    bottom: var(--gap);
   }
 }
 
@@ -371,16 +488,6 @@ a {
 
 [hidden] {
   display: none !important;
-}
-
-.editor-tools {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.editor-tools .button {
-  padding: 0 8px;
 }
 
 .button:disabled {
@@ -437,37 +544,213 @@ details[open] > summary::after {
   transform: rotate(-135deg);
 }
 
-#fit {
+.actions-row {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 4px;
+}
+
+.actions-row button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(246 241 234 / 8%);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.actions-row button:hover {
+  background: rgb(246 241 234 / 16%);
+}
+
+.actions-row button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #1d1a17;
+}
+
+.chips,
+.samples {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  /* Up to the edges, so that it is seen that there is more. */
+  margin-inline: -16px;
+  padding: 3px 16px;
+  overflow-x: auto;
+  border: 0;
+  scrollbar-width: none;
+}
+
+/* A mouse does not slide rows. */
+@media (hover: hover) and (pointer: fine) {
+  .chips,
+  .samples {
+    flex-wrap: wrap;
+  }
+}
+
+.chips button,
+.chips span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 22px;
+  background: none;
   font-size: 0.875rem;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-#fit[open] {
-  padding-bottom: 12px;
+.chips label {
+  position: relative;
 }
 
-#fit.has-warnings {
+.chips input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.chips button[aria-pressed="true"],
+.chips input:checked + span {
   border-color: var(--accent);
+  background: var(--accent);
+  color: #1d1a17;
 }
 
-#fit ul {
+.chips input:focus-visible + span {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.look {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.look h3 span {
+  margin-left: 8px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.sample {
+  flex: none;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 4px;
+  width: 72px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.sample img {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: rgb(246 241 234 / 14%);
+  object-fit: cover;
+}
+
+.sample[aria-pressed="true"] img {
+  box-shadow:
+    0 0 0 2px #1d1a17,
+    0 0 0 4px var(--accent);
+}
+
+.is-color .sample {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--color);
+}
+
+.is-color .sample[aria-pressed="true"] {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    inset 0 0 0 5px #1d1a17;
+}
+
+/* All the colours around the one that is on. */
+.is-color .any-color {
+  border: 0;
+  background:
+    radial-gradient(var(--color) 0 50%, transparent 53%),
+    conic-gradient(#e2574c, #e8b04b, #7fb069, #4a9ab5, #7a67b8, #c9608f, #e2574c);
+}
+
+.is-color .any-color.is-chosen {
+  box-shadow:
+    0 0 0 2px #1d1a17,
+    0 0 0 4px var(--accent);
+}
+
+.any-color input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.any-color:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.pieces {
   display: grid;
   padding: 0;
   list-style: none;
 }
 
-#fit li button {
+.pieces button {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  min-height: 44px;
-  padding: 8px 0;
+  min-height: 56px;
+  padding: 4px 0;
   border: 0;
   border-top: 1px solid var(--line);
   background: none;
-  line-height: 1.4;
   text-align: start;
   cursor: pointer;
+}
+
+.pieces button:hover {
+  color: var(--accent);
+}
+
+.pieces img {
+  width: 48px;
+  height: 48px;
+}
+
+.pieces small {
+  display: block;
+  margin-top: 2px;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  line-height: 1.4;
 }
 
 .fitted {
@@ -601,10 +884,6 @@ h3 {
   border: 0;
   background: none;
   accent-color: var(--accent);
-}
-
-.field input[type="color"] {
-  padding: 4px;
 }
 
 .field input[type="file"] {
@@ -794,15 +1073,13 @@ dialog.wide {
   accent-color: var(--accent);
 }
 
-.found,
-.walls {
+.found {
   min-width: 0;
   padding: 0;
   border: 0;
 }
 
-.found legend,
-.walls legend {
+.found legend {
   padding: 0 0 8px;
   font-weight: 600;
 }
@@ -849,21 +1126,6 @@ dialog.wide {
   }
 }
 
-@media (max-width: 560px) {
-  .source {
-    display: none;
-  }
-
-  .top h1 {
-    padding-inline: 12px;
-    font-size: 1rem;
-  }
-
-  .top-actions .button {
-    padding-inline: 12px;
-  }
-}
-
 .loader {
   position: fixed;
   inset: 0;
@@ -899,25 +1161,6 @@ dialog.wide {
 body:not([data-state="loading"]) .loader {
   visibility: hidden;
   opacity: 0;
-}
-
-.message {
-  position: fixed;
-  z-index: 4;
-  pointer-events: none;
-  inset: auto var(--gap) 84px;
-  width: fit-content;
-  max-width: 46ch;
-  margin-inline: auto;
-  padding: 12px 18px;
-  border-radius: 14px;
-  background: var(--surface);
-  line-height: 1.5;
-  text-align: center;
-}
-
-.message:empty {
-  display: none;
 }
 
 [data-state="unsupported"] {

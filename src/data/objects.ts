@@ -1,14 +1,14 @@
 export type Vec3 = [x: number, y: number, z: number];
 
 export const CATEGORIES = {
-  aberturas: "Puertas y ventanas",
-  textiles: "Textiles",
-  asientos: "Asientos",
-  camas: "Camas",
+  asientos: "Sofás y sillas",
+  textiles: "Alfombras y telas",
+  decoracion: "Cuadros y decoración",
   mesas: "Mesas",
-  almacenaje: "Almacenaje",
-  iluminacion: "Iluminación",
-  decoracion: "Decoración",
+  camas: "Camas",
+  almacenaje: "Armarios y estantes",
+  iluminacion: "Lámparas",
+  aberturas: "Puertas y ventanas",
   cocina: "Cocina",
   bano: "Baño",
 } as const;
@@ -21,14 +21,18 @@ export type Mount = "floor" | "surface" | "wall" | "ceiling";
 export const FINISHES = {
   fabric: "Tela",
   velvet: "Terciopelo",
-  leather: "Piel",
+  leather: "Cuero",
+  boucle: "Borreguillo",
+  fur: "Pelo",
   wood: "Madera",
   lacquer: "Lacado",
   marble: "Mármol",
   glass: "Cristal",
 } as const;
 export type Finish = keyof typeof FINISHES;
-const UPHOLSTERY: Finish[] = ["fabric", "velvet", "leather"];
+const UPHOLSTERY: Finish[] = ["fabric", "velvet", "leather", "boucle", "fur"];
+/** The ones that can be printed. */
+export const TEXTILES: Finish[] = UPHOLSTERY;
 const TOPS: Finish[] = ["wood", "lacquer", "marble", "glass"];
 const FRONTS: Finish[] = ["wood", "lacquer"];
 
@@ -70,10 +74,8 @@ interface CatalogBase {
   holds?: boolean;
 }
 
-/** Piece with a scanned or modelled .glb. */
+/** Piece with a scanned or modelled .glb. `id` is the file name in /public/models. */
 export interface HomeObject extends CatalogBase {
-  /** `id` is the file name in /public/models and the URL hash (#sofa-02). */
-  description: string;
   /** Poly Haven asset the model comes from. */
   asset: string;
   author: string;
@@ -83,6 +85,14 @@ export interface HomeObject extends CatalogBase {
   view: { azimuth: number; elevation: number };
   /** Large pieces that must be ready before the scene is shown. */
   priority?: boolean;
+  /** The part that can have another material and colour. */
+  dye?: {
+    name: string;
+    /** Colours that the part has in the texture of the model, the main one first, and those of the rest. */
+    from: string[];
+    rest: string[];
+    finishes: Finish[];
+  };
 }
 
 /** Piece that the program builds itself, to any size and colour. */
@@ -105,55 +115,59 @@ export const objects: HomeObject[] = [
   {
     id: "sofa-02",
     name: "Sofá",
-    description: "Tapizado con costuras y pliegues en relieve. El tejido se aprecia al acercarse.",
     asset: "sofa_02",
     author: "Kirill Sannikov",
     category: "asientos",
     mount: "floor",
     size: [1.807, 0.71, 0.818],
+    dye: { name: "Tapizado", from: ["#15140f"], rest: ["#3f1f10", "#6a2c10"], finishes: UPHOLSTERY },
     view: { azimuth: 24, elevation: 14 },
     priority: true,
   },
   {
     id: "throw-pillows-01",
     name: "Cojines",
-    description: "Cuatro cojines con telas distintas y arrugas modeladas.",
     asset: "throw_pillows_01",
     author: "Serhii Khromov",
     category: "decoracion",
     mount: "surface",
     size: [0.94, 0.45, 0.452],
+    dye: { name: "Tela", from: ["#b5501f"], rest: [], finishes: UPHOLSTERY },
     view: { azimuth: -18, elevation: 18 },
   },
   {
     id: "mid-century-lounge-chair",
     name: "Butaca",
-    description: "Butaca de estilo años cincuenta con estructura de madera y asiento acolchado.",
     asset: "mid_century_lounge_chair",
     author: "Kuutti Siitonen",
     category: "asientos",
     mount: "floor",
     size: [1.009, 1.169, 1.19],
+    dye: {
+      name: "Tapizado",
+      from: ["#3b2623", "#4d3330"],
+      rest: ["#7d5227", "#5a3b1c", "#c8ccce", "#191715"],
+      finishes: ["leather", "fabric", "velvet", "boucle", "fur"],
+    },
     view: { azimuth: -38, elevation: 16 },
     priority: true,
   },
   {
     id: "modern-coffee-table-01",
     name: "Mesa de centro",
-    description: "Mesa baja de madera. El barniz refleja la luz de la ventana.",
     asset: "modern_coffee_table_01",
     author: "Amin",
     category: "mesas",
     mount: "floor",
     size: [1.202, 0.39, 0.6],
     turn: 90,
+    dye: { name: "Madera", from: ["#94662f"], rest: ["#6b6a66"], finishes: ["wood", "lacquer"] },
     view: { azimuth: 28, elevation: 24 },
     priority: true,
   },
   {
     id: "chess-set",
     name: "Ajedrez",
-    description: "Tablero con las 32 piezas talladas, cada una con su propia forma.",
     asset: "chess_set",
     author: "Riley Queen",
     category: "decoracion",
@@ -164,7 +178,6 @@ export const objects: HomeObject[] = [
   {
     id: "wooden-bowl-01",
     name: "Cuenco de madera",
-    description: "Cuenco torneado, con la veta y las marcas de uso.",
     asset: "wooden_bowl_01",
     author: "Oliver Harries",
     category: "decoracion",
@@ -175,7 +188,6 @@ export const objects: HomeObject[] = [
   {
     id: "food-apple-01",
     name: "Manzana",
-    description: "Escaneada de una manzana real, con las motas y el brillo de la piel.",
     asset: "food_apple_01",
     author: "Oliver Harries",
     category: "decoracion",
@@ -186,31 +198,35 @@ export const objects: HomeObject[] = [
   {
     id: "side-table-01",
     name: "Mesa auxiliar",
-    description: "Mesa auxiliar de madera con el canto desgastado.",
     asset: "side_table_01",
     author: "James Ray Cock",
     category: "mesas",
     mount: "floor",
     size: [0.55, 0.551, 0.45],
+    dye: {
+      name: "Madera",
+      from: ["#9a5f30", "#5e3a1e"],
+      rest: ["#23262b", "#c9a75a"],
+      finishes: ["wood", "lacquer"],
+    },
     view: { azimuth: 18, elevation: 18 },
     priority: true,
   },
   {
     id: "desk-lamp-arm-01",
     name: "Lámpara de brazo",
-    description: "Flexo articulado de metal. De noche ilumina la mesa auxiliar.",
     asset: "desk_lamp_arm_01",
     author: "Yann Kervran y Kuutti Siitonen",
     category: "iluminacion",
     mount: "surface",
     size: [0.202, 0.893, 0.614],
     light: { power: 5, angle: 0.95, offset: [-0.06, 0.65, 0.16], aim: [-0.1, -0.7, 0.12] },
+    dye: { name: "Color", from: ["#f0600c"], rest: ["#9a9a98", "#e8e8e6", "#4a4038"], finishes: ["lacquer"] },
     view: { azimuth: 26, elevation: 10 },
   },
   {
     id: "alarm-clock-01",
     name: "Despertador",
-    description: "Despertador mecánico de campanas, con el metal rayado.",
     asset: "alarm_clock_01",
     author: "Yann Kervran y James Ray Cock",
     category: "decoracion",
@@ -221,20 +237,19 @@ export const objects: HomeObject[] = [
   {
     id: "wooden-display-shelves-01",
     name: "Estantería",
-    description: "Estantería abierta de madera con cuatro baldas.",
     asset: "wooden_display_shelves_01",
     author: "James Ray Cock",
     category: "almacenaje",
     mount: "floor",
     size: [1.078, 1.556, 0.371],
     turn: -90,
+    dye: { name: "Madera", from: ["#b9793f"], rest: ["#c4c4c4"], finishes: ["wood", "lacquer"] },
     view: { azimuth: 20, elevation: 8 },
     priority: true,
   },
   {
     id: "book-encyclopedia-set-01",
     name: "Enciclopedia",
-    description: "Tomos encuadernados, con el lomo gastado y las hojas marcadas.",
     asset: "book_encyclopedia_set_01",
     author: "John Malcolm",
     category: "decoracion",
@@ -245,7 +260,6 @@ export const objects: HomeObject[] = [
   {
     id: "camera-01",
     name: "Cámara de fotos",
-    description: "Cámara analógica con la óptica, los diales y la correa modelados.",
     asset: "Camera_01",
     author: "Rajil Jose Macatangay",
     category: "decoracion",
@@ -256,7 +270,6 @@ export const objects: HomeObject[] = [
   {
     id: "cassette-player",
     name: "Reproductor de casete",
-    description: "Reproductor portátil con botones y rejilla de altavoz.",
     asset: "cassette_player",
     author: "Oday Abuzaeed",
     category: "decoracion",
@@ -267,18 +280,17 @@ export const objects: HomeObject[] = [
   {
     id: "ceramic-vase-02",
     name: "Jarrón",
-    description: "Jarrón de cerámica esmaltada con pequeñas irregularidades.",
     asset: "ceramic_vase_02",
     author: "James Ray Cock",
     category: "decoracion",
     mount: "surface",
     size: [0.218, 0.309, 0.218],
+    dye: { name: "Esmalte", from: ["#cfc3b0"], rest: [], finishes: ["lacquer", "marble"] },
     view: { azimuth: 18, elevation: 4 },
   },
   {
     id: "potted-plant-04",
     name: "Planta pequeña",
-    description: "Planta de interior en maceta de barro.",
     asset: "potted_plant_04",
     author: "James Ray Cock",
     category: "decoracion",
@@ -289,7 +301,6 @@ export const objects: HomeObject[] = [
   {
     id: "potted-plant-02",
     name: "Planta grande",
-    description: "Planta de hoja ancha. Cada hoja es geometría, no una imagen plana.",
     asset: "potted_plant_02",
     author: "Rico Cilliers",
     category: "decoracion",
@@ -300,7 +311,6 @@ export const objects: HomeObject[] = [
   {
     id: "television-01",
     name: "Televisor",
-    description: "Televisor de tubo con carcasa de plástico y pantalla curva.",
     asset: "Television_01",
     author: "Gabriel Radić",
     category: "decoracion",
@@ -311,7 +321,6 @@ export const objects: HomeObject[] = [
   {
     id: "hanging-picture-frame-02",
     name: "Cuadro",
-    description: "Lámina enmarcada en madera. El cristal refleja la habitación.",
     asset: "hanging_picture_frame_02",
     author: "James Ray Cock",
     category: "decoracion",
@@ -322,7 +331,6 @@ export const objects: HomeObject[] = [
   {
     id: "modern-ceiling-lamp-01",
     name: "Lámpara de techo",
-    description: "Lámpara colgante. De noche es la luz principal del salón.",
     asset: "modern_ceiling_lamp_01",
     author: "James Ray Cock",
     category: "iluminacion",
@@ -394,6 +402,7 @@ export const customObjects: CustomObject[] = [
     max: [0.7, 0.6, 0.3],
     colors: ["#c9774f"],
     colorNames: ["Tela"],
+    finishes: UPHOLSTERY,
   },
   {
     id: "curtain",
@@ -405,6 +414,7 @@ export const customObjects: CustomObject[] = [
     max: [4, 3.2, 0.2],
     colors: ["#d9d2c4", "#2b2826"],
     colorNames: ["Tela", "Barra"],
+    finishes: ["fabric", "velvet"],
   },
   {
     id: "sofa",
@@ -429,7 +439,7 @@ export const customObjects: CustomObject[] = [
     max: [2.8, 0.95, 1.1],
     colors: ["#7a4428", "#4a3a2e"],
     colorNames: ["Tapizado", "Patas"],
-    finishes: ["leather", "velvet", "fabric"],
+    finishes: ["leather", "velvet", "fabric", "boucle", "fur"],
   },
   {
     id: "chaise-right",
@@ -593,6 +603,7 @@ export const customObjects: CustomObject[] = [
     max: [2.2, 1.6, 2.3],
     colors: ["#8d9aa5", "#8a6a4d"],
     colorNames: ["Ropa de cama", "Madera"],
+    finishes: ["fabric", "velvet", "boucle", "fur"],
   },
   {
     id: "padded-bed",
@@ -605,6 +616,7 @@ export const customObjects: CustomObject[] = [
     max: [2.2, 1.6, 2.35],
     colors: ["#d8d3c8", "#7b8792"],
     colorNames: ["Ropa de cama", "Tapizado"],
+    finishes: ["fabric", "velvet", "boucle", "fur"],
   },
   {
     id: "bunk-bed",
@@ -617,6 +629,7 @@ export const customObjects: CustomObject[] = [
     max: [1.5, 2, 2.2],
     colors: ["#8d9aa5", "#a98259"],
     colorNames: ["Ropa de cama", "Madera"],
+    finishes: ["fabric", "velvet", "boucle", "fur"],
   },
   {
     id: "crib",
@@ -629,6 +642,7 @@ export const customObjects: CustomObject[] = [
     max: [0.85, 1.1, 1.5],
     colors: ["#c7d3cf", "#d9c4a5"],
     colorNames: ["Ropa de cama", "Madera"],
+    finishes: ["fabric", "velvet", "boucle", "fur"],
   },
   {
     id: "table",

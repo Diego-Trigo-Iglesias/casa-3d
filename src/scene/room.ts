@@ -12,11 +12,11 @@ import {
   TextureLoader,
 } from "three";
 import type { Material, MeshStandardMaterialParameters, Object3D } from "three";
-import { WALLS } from "../design/design";
+import { WALLS, wallInk } from "../design/design";
 import type { RoomSpec, Wall } from "../design/design";
 import type { Opening } from "../design/openings";
 import { roomBounds } from "../design/placement";
-import { floorFinishes, plasterBump, wallCoverings } from "./materials";
+import { disposeMaterial, floorFinishes, ownTextures, wallFinish } from "./materials";
 
 const loader = new TextureLoader();
 
@@ -38,7 +38,7 @@ const loadPbr = async (name: string, size: number, anisotropy: number) => {
 export const createFloorLoader = (anisotropy: number) => {
   let parquet: ReturnType<typeof loadPbr> | null = null;
   return async ({ floor, ground }: RoomSpec): Promise<MeshStandardMaterialParameters> => {
-    if (floor !== "parquet") return floorFinishes[floor](ground);
+    if (floor !== "parquet") return floorFinishes[floor]!(ground);
     parquet ??= loadPbr("parquet", 1.9, anisotropy);
     // A failed download can be tried again.
     parquet.catch(() => (parquet = null));
@@ -135,8 +135,6 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
     back: { x: 0, z: ROOM.back, turn: 0 },
   };
 
-  const relief = { bumpMap: plasterBump(), bumpScale: 0.18, roughness: 0.92 };
-
   const group = new Group();
   const shell: Mesh[] = [];
   const add = (
@@ -158,19 +156,20 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
   };
 
   // Single-sided planes: a wall disappears when the camera goes behind it.
-  const paint = (color: string, finish: MeshStandardMaterialParameters = relief) =>
-    new MeshStandardMaterial({ ...finish, color, shadowSide: DoubleSide });
-  const cover = (wall: Wall) => {
-    const covering = spec.coverings?.[wall];
-    return paint(spec.walls[wall], covering && wallCoverings[covering]());
+  const paint = (...look: Parameters<typeof wallFinish>) => {
+    const { parameters, own } = wallFinish(...look);
+    const material = new MeshStandardMaterial({ ...parameters, shadowSide: DoubleSide });
+    ownTextures(material, ...own);
+    return material;
   };
+  const cover = (wall: Wall) => paint(spec.coverings?.[wall], spec.walls[wall], wallInk(spec, wall));
   const walls = {
     back: cover("back"),
     left: cover("left"),
     right: cover("right"),
     front: cover("front"),
   };
-  const ceilingMaterial = paint("#f6f3ec");
+  const ceilingMaterial = paint(undefined, "#f6f3ec", "");
   const floorMaterial = new MeshStandardMaterial({ ...ground, shadowSide: DoubleSide });
   const trimMaterial = new MeshStandardMaterial({ color: "#f3efe7", roughness: 0.45 });
 
@@ -178,6 +177,7 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
     metricPlane(WIDTH, DEPTH),
     floorMaterial,
     (m) => {
+      m.name = "floor";
       m.rotation.x = -Math.PI / 2;
       m.position.z = centreZ;
     },
@@ -200,6 +200,7 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
       object.position.set(x, 0, z);
     };
     shapes[wall] = add(new BufferGeometry(), walls[wall], place, true);
+    shapes[wall].name = wall;
   }
 
   /** Opens the holes of the doors and the windows. */
@@ -230,7 +231,7 @@ export const createRoom = (spec: RoomSpec, ground: MeshStandardMaterialParameter
         if (child instanceof Mesh) child.geometry.dispose();
       });
       for (const material of [...Object.values(walls), ceilingMaterial, floorMaterial, trimMaterial])
-        material.dispose();
+        disposeMaterial(material);
     },
   };
 };

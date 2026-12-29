@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "bun:test";
 import { catalog, customObjects, findObject, objects } from "../src/data/objects";
+import { ideas } from "../src/data/ideas";
 import { builders } from "../src/scene/pieces";
 
 describe("catálogo de objetos", () => {
@@ -25,8 +26,10 @@ describe("catálogo de objetos", () => {
     }
   });
 
-  it("tiene una miniatura por pieza", () => {
-    expect(readdirSync("public/thumbs").sort()).toEqual(catalog.map(({ id }) => `${id}.webp`).sort());
+  it("tiene una miniatura por pieza y por idea", () => {
+    expect(readdirSync("public/thumbs").sort()).toEqual(
+      [...catalog, ...ideas].map(({ id }) => `${id}.webp`).sort(),
+    );
   });
 
   it("tiene un modelo por objeto y ningún modelo sin usar", () => {
@@ -34,8 +37,8 @@ describe("catálogo de objetos", () => {
     expect(files).toEqual(objects.map(({ id }) => `${id}.glb`).sort());
   });
 
-  it.each(objects)("$id tiene nombre, descripción y autoría", ({ name, description, author, asset }) => {
-    for (const text of [name, description, author, asset]) expect(text.trim()).not.toBe("");
+  it.each(objects)("$id tiene nombre y autoría", ({ name, author, asset }) => {
+    for (const text of [name, author, asset]) expect(text.trim()).not.toBe("");
   });
 
   it("carga alguna pieza grande antes de mostrar la escena", () => {

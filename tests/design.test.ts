@@ -235,6 +235,33 @@ describe("colocación", () => {
     expect(settleInGap(createItem("bed", [0, 0, 0]), full).position).toEqual([0, 0, 0]);
   });
 
+  it("arrima a la pared lo que va contra ella, sin tapar puertas ni cuadros", () => {
+    const { back, left, right } = roomBounds(bare().room);
+    let design = bare();
+    for (const id of ["door", "picture", "fitted-wardrobe", "bookcase", "bed"]) {
+      const item = settleInGap(
+        createItem(id, [0, 1.2, id === "door" || id === "picture" ? back : 0]),
+        design,
+      );
+      design = { ...design, items: [...design.items, item] };
+    }
+    const [door, picture, ...furniture] = design.items;
+    for (const item of furniture) {
+      const [x, , z] = item.position;
+      const deep = sizeOf(item)[2] / 2;
+      const gap = { 0: z - back, 90: x - left, 270: right - x }[item.yaw]!;
+      expect(gap).toBeCloseTo(deep);
+      for (const other of item.id === "bed" ? [door!] : [door!, picture!]) {
+        const half = footprint(item);
+        const taken = footprint(other);
+        const isBeside =
+          Math.abs(x - other.position[0]) >= half.x + taken.x - 1e-9 ||
+          Math.abs(z - other.position[2]) >= half.z + taken.z - 1e-9;
+        expect(isBeside).toBe(true);
+      }
+    }
+  });
+
   it("reparte por las paredes lo que cuelga, sin taparse", () => {
     let design = bare();
     for (const id of ["picture", "mirror", "clock", "wall-shelf", "picture", "kitchen-wall"]) {

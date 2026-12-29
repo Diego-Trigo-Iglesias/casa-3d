@@ -1,23 +1,33 @@
-import { DOORS, findPiece, kindOf, MODULES } from "../data/objects";
-import type { Doors, Finish, Module, Vec3 } from "../data/objects";
+import { DOORS, findPiece, kindOf, MODULES, TEXTILES } from "../data/objects";
+import type { CustomObject, Doors, Finish, HomeObject, Module, Vec3 } from "../data/objects";
+import { ARTS, contrastOf, PATTERNS, PRINTS, RUG_DESIGNS, USUAL_COLORS } from "../data/patterns";
+import type { Pattern } from "../data/patterns";
 
-export const FLOORS = { wood: "Tarima", tiles: "Baldosa", carpet: "Moqueta", parquet: "Parqué" } as const;
-export type Floor = keyof typeof FLOORS;
-
-export const PATTERNS = {
-  plain: "Liso",
-  border: "Cenefa",
-  stripes: "Rayas",
-  checks: "Damero",
-  diamonds: "Rombos",
+export const FLOORS = {
+  wood: "Tarima",
+  parquet: "Parqué",
+  tiles: "Baldosa",
+  chess: "Damero",
+  marble: "Mármol",
+  concrete: "Microcemento",
+  carpet: "Moqueta",
 } as const;
-export type Pattern = keyof typeof PATTERNS;
+export type Floor = keyof typeof FLOORS;
 
 export const WALLS = ["back", "left", "right", "front"] as const;
 export type Wall = (typeof WALLS)[number];
 
 /** What a wall is finished with. The rest are painted. */
-export const COVERINGS = { wood: "Madera", stone: "Piedra", brick: "Ladrillo" } as const;
+export const COVERINGS = {
+  wood: "Madera",
+  panels: "Molduras",
+  brick: "Ladrillo",
+  stone: "Piedra",
+  metro: "Azulejo",
+  concrete: "Cemento",
+  marble: "Mármol",
+  ...PRINTS,
+} as const;
 export type Covering = keyof typeof COVERINGS;
 
 export interface RoomSpec {
@@ -28,6 +38,8 @@ export interface RoomSpec {
   walls: Record<Wall, string>;
   /** Finish of the walls that are not just painted. */
   coverings?: Partial<Record<Wall, Covering>>;
+  /** Colour of the drawing of the wallpapers. */
+  inks?: Partial<Record<Wall, string>>;
   floor: Floor;
   /** Colour of the floor. The parquet is a photo and keeps its own. */
   ground: string;
@@ -42,12 +54,15 @@ export interface Item {
   /** Degrees around the vertical axis. */
   yaw: number;
   scale: number;
-  /** The rest only applies to pieces built to measure. */
+  /** Only for pieces built to measure, like all that goes after the ink. */
   size?: Vec3;
+  /** The scanned models have none until their own is changed. */
   colors?: string[];
   /** Default: the first one that the piece can have. */
   finish?: Finish;
   pattern?: Pattern;
+  /** Colour of the drawing. A rug has it among its colours. */
+  ink?: string;
   round?: boolean;
   /** Photo for rugs and pictures, as a data URL. */
   image?: string;
@@ -92,7 +107,38 @@ export const paintAll = (color: string): RoomSpec["walls"] => ({
 /** Empty: just painted. */
 export const coverWall = (room: RoomSpec, wall: Wall, covering: Covering | ""): RoomSpec => {
   const { [wall]: _, ...rest } = room.coverings ?? {};
-  return { ...room, coverings: covering ? { ...rest, [wall]: covering } : rest };
+  const { [wall]: _ink, ...inks } = room.inks ?? {};
+  const [paper, ink] = (covering && USUAL_COLORS[covering as Pattern]) || [];
+  return {
+    ...room,
+    coverings: covering ? { ...rest, [wall]: covering } : rest,
+    inks: ink ? { ...inks, [wall]: ink } : inks,
+    walls: paper ? { ...room.walls, [wall]: paper } : room.walls,
+  };
+};
+export const wallInk = ({ walls, inks }: RoomSpec, wall: Wall) => inks?.[wall] ?? contrastOf(walls[wall]);
+
+/** Drawings that a piece can have with a finish. */
+export const patternsFor = (piece: CustomObject | HomeObject, finish: Finish | undefined): Pattern[] => {
+  if (piece.id === "picture") return Object.keys(ARTS) as Pattern[];
+  if (piece.id === "rug") return ["plain", ...Object.keys(RUG_DESIGNS), ...Object.keys(PRINTS)] as Pattern[];
+  return finish && TEXTILES.includes(finish) ? (["plain", ...Object.keys(PRINTS)] as Pattern[]) : [];
+};
+export const finishesOf = (piece: CustomObject | HomeObject) =>
+  "colors" in piece ? piece.finishes : piece.dye?.finishes;
+export const finishOf = (item: Item) => item.finish ?? finishesOf(findPiece(item.id)!)?.[0];
+export const patternOf = (item: Item): Pattern => item.pattern ?? (item.id === "picture" ? "sun" : "plain");
+export const inkOf = ({ id, colors, ink, ...item }: Item) =>
+  id === "rug"
+    ? colors![1]!
+    : (ink ?? USUAL_COLORS[patternOf({ id, ...item })]?.[1] ?? contrastOf(colors?.[0] ?? "#ffffff"));
+
+/** Changes the drawing. Some are known by their colours, and bring them. */
+export const setPattern = (item: Item, pattern: Pattern): Partial<Item> => {
+  const [paper, ink] = USUAL_COLORS[pattern] ?? [];
+  const colors = item.colors ?? ["#f4f1ea"];
+  if (item.id === "rug") return { pattern, image: undefined, colors: paper ? [paper, ink!] : colors };
+  return { pattern, image: undefined, ink, colors: paper ? [paper, ...colors.slice(1)] : colors };
 };
 
 export const sizeOf = (item: Item): Vec3 =>
@@ -118,7 +164,9 @@ export const swapPiece = (item: Item, id: string): Item => {
   const size = (piece.isRound ? fitted.with(2, fitted[0]!) : fitted) as Vec3;
   const colors = piece.colors.map((usual, i) => item.colors![i] ?? usual);
   const finish = piece.finishes?.find((other) => other === item.finish);
-  return { ...next, size, colors, ...(finish && { finish }) };
+  const canPrint = item.pattern && patternsFor(piece, finish ?? piece.finishes?.[0]).includes(item.pattern);
+  const print = canPrint && { pattern: item.pattern, ...(item.ink && { ink: item.ink }) };
+  return { ...next, size, colors, ...(finish && { finish }), ...print };
 };
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -139,8 +187,16 @@ const isItem = (value: unknown): value is Item => {
   const piece = findPiece(value.id);
   if (!piece || !isVec3(value.position) || !inRange(value.yaw, [-360, 360])) return false;
   if (!inRange(value.scale, SCALE_LIMITS)) return false;
-  if (!("colors" in piece)) return value.size === undefined;
-  const { size, colors, finish, pattern, round, image, modules, doors, isOpen } = value;
+  const { size, colors, finish, pattern, ink, round, image, modules, doors, isOpen } = value;
+  const isLook =
+    (finish === undefined || Boolean(finishesOf(piece)?.includes(finish as Finish))) &&
+    (pattern === undefined || isKeyOf(pattern, PATTERNS)) &&
+    (ink === undefined || isColor(ink));
+  if (!isLook) return false;
+  if (!("colors" in piece)) {
+    const isDyed = Boolean(piece.dye) && Array.isArray(colors) && colors.length === 1 && isColor(colors[0]);
+    return size === undefined && (colors === undefined || isDyed);
+  }
   const isFitted =
     Array.isArray(modules) &&
     modules.length > 0 &&
@@ -152,8 +208,6 @@ const isItem = (value: unknown): value is Item => {
     Array.isArray(colors) &&
     colors.length === piece.colors.length &&
     colors.every(isColor) &&
-    (finish === undefined || Boolean(piece.finishes?.includes(finish as Finish))) &&
-    (pattern === undefined || isKeyOf(pattern, PATTERNS)) &&
     (round === undefined || typeof round === "boolean") &&
     (image === undefined || isImage(image)) &&
     (piece.modules ? isFitted : modules === undefined) &&
@@ -186,6 +240,9 @@ export const checkDesign = (value: unknown): Design | null => {
         Object.entries(room.coverings).every(
           ([wall, covering]) => WALLS.includes(wall as Wall) && isKeyOf(covering, COVERINGS),
         ))) &&
+    (room.inks === undefined ||
+      (isRecord(room.inks) &&
+        Object.entries(room.inks).every(([wall, ink]) => WALLS.includes(wall as Wall) && isColor(ink)))) &&
     isKeyOf(room.floor, FLOORS);
   if (value.photo !== undefined && !isPhoto(value.photo)) return null;
   if (!isRoom || items.length > MAX_ITEMS || !items.every(isItem)) return null;
