@@ -1,9 +1,13 @@
 import type { Object3D } from "three";
 import { get } from "./dom";
 
+/** Chrome, Edge, Firefox and DuckDuckGo on an iPhone or an iPad open it too, but say that they do not. */
+const QUICK_LOOK_BROWSERS = /CriOS\/|EdgiOS\/|FxiOS\/|DuckDuckGo\/|Ddg\//;
+
 /** How this device can show a piece through its camera, or null when it cannot. */
 const findWay = async () => {
-  if (document.createElement("a").relList.supports("ar")) return "quick-look";
+  if (document.createElement("a").relList.supports("ar") || QUICK_LOOK_BROWSERS.test(navigator.userAgent))
+    return "quick-look";
   const canUseXr = await navigator.xr?.isSessionSupported("immersive-ar").catch(() => false);
   return canUseXr ? "web-xr" : null;
 };

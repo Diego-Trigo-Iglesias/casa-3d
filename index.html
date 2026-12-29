@@ -124,6 +124,9 @@
           ></label>
           <p class="hint" id="piece-hint">Elige una pieza de la lista o tócala en la habitación.</p>
           <div class="tab" id="piece-fields">
+            <button type="button" id="open-camera" class="button primary" data-for="camera">
+              Ver en mi casa con la cámara
+            </button>
             <p class="hint">
               Arrástrala para moverla.
               <span class="keys">También con las flechas; R la gira y Supr la quita.</span>
@@ -176,9 +179,6 @@
               Usar una foto tuya <input type="file" name="image" accept="image/*" />
             </label>
             <button type="button" id="clear-image" class="button">Quitar la foto</button>
-            <button type="button" id="open-camera" class="button" data-for="camera">
-              Verla aquí con la cámara
-            </button>
             <div class="pair">
               <button type="button" id="duplicate" class="button">Duplicar</button>
               <button type="button" id="remove" class="button">Quitar</button>
@@ -262,6 +262,10 @@
     <dialog id="start" aria-labelledby="start-title">
       <h2 id="start-title">Tu habitación en 3D</h2>
       <p>Sube una foto y prueba muebles, alfombras y colores antes de comprar.</p>
+      <label class="button primary" id="take-photo">
+        Hacer una foto
+        <input type="file" id="camera-file" accept="image/*" capture="environment" class="visually-hidden" />
+      </label>
       <label class="button primary">
         Subir una foto <input type="file" id="photo-file" accept="image/*" class="visually-hidden" />
       </label>

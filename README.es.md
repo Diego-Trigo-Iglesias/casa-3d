@@ -13,7 +13,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 ## Qué se puede hacer
 
-**Partir de una foto.** Elige una imagen de tu habitación, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, las puertas y las ventanas, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. El suelo y las paredes también toman su color. Los cuadros y las alfombras conservan su imagen, y las sillas quedan alineadas con su mesa y mirando hacia ella. Si se le escapa algo, lo señalas tú con un recuadro sobre la foto. Si la foto es de una esquina, un botón busca la arista entre las dos paredes. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
+**Partir de una foto.** Haz una foto de tu habitación con el móvil o elige una que tengas, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, las puertas y las ventanas, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. El suelo y las paredes también toman su color. Los cuadros y las alfombras conservan su imagen. Ningún mueble queda dentro de otro: las sillas rodean su mesa, y lo que no tiene un sitio lógico se deja fuera. Al empezar ves la sala desde donde se hizo la foto. Si se le escapa algo, lo señalas tú con un recuadro sobre la foto. Si la foto es de una esquina, un botón busca la arista entre las dos paredes. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
 
 **Decorarla.**
 
@@ -55,7 +55,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 1. La pared del fondo se busca como el contorno que mejor sigue los cambios de color de la foto, sin contar lo que tapan los muebles. En la foto de una esquina se busca la arista, y el ángulo de la cámara decide cómo salen de ella las cuatro juntas. Está en `src/photo/corners.ts`.
 2. Las cuatro esquinas dan la posición de la cámara y el ancho de la pared, a partir de la altura del techo. Si hay sillas enteras a la vista, su tamaño, que casi no varía, da también la altura del techo y la inclinación de la cámara. Está en `src/photo/geometry.ts` y `src/photo/suggest.ts`.
 3. Un detector trabaja aparte, sin frenar la página, y devuelve la silueta de cada mueble, del suelo y de las paredes en una sola pasada. La silueta dice de dónde leer los colores y qué parte de la foto es alfombra. Está en `src/photo/detector.worker.ts` y `src/photo/segments.ts`.
-4. Cada silueta se proyecta sobre el suelo o la pared para obtener su sitio y su tamaño en metros. Las mesas y las sillas se sitúan por su altura cuando no se les ven las patas (`src/photo/suggest.ts`), y al final se alinean entre sí (`src/photo/arrange.ts`).
+4. Cada pieza se prueba en muchos sitios, giros y tamaños, y se queda donde su contorno, visto desde la cámara de la foto, más se parece al detectado. Se tiene en cuenta lo que la tapa, las medidas habituales, las paredes y las piezas ya colocadas, en las que no puede meterse (`src/photo/locate.ts` y `src/photo/suggest.ts`).
 
 **De un artículo a una pieza.** Si el fondo de la foto es liso, el artículo se separa de él para leer sus colores y sus proporciones (`src/photo/image.ts` y `src/photo/dress.ts`). El mismo detector propone el tipo y tú lo confirmas.
 

@@ -3,10 +3,10 @@ import type { CustomObject, Vec3 } from "../data/objects";
 import { createItem, ROOM_LIMITS, sizeOf } from "../design/design";
 import type { Design, Item, Photo, RoomSpec } from "../design/design";
 import { isWindow, usualWindow, windowBehind } from "../design/openings";
-import { BACK, footprint, settle } from "../design/placement";
-import { moveApart, seatAround } from "./arrange";
+import { BACK, isTouching, settle, settleInGap } from "../design/placement";
 import { FOCAL, hitPlane } from "./geometry";
 import type { PhotoView, Point } from "./geometry";
+import { locate } from "./locate";
 import { placeRug } from "./rug";
 
 /** Where sofas are sat on: cushions rest at this height. */
@@ -312,7 +312,13 @@ export const suggestPieces = (
         inside(box, other.box) > (id === "kitchen-unit" ? 0.4 : 0.85);
       // What is seen between the legs of a table.
       const isBelow = id === "nightstand" && kindOf(other.id) === "table" && inside(box, other.box) > 0.6;
-      return isPart || isBelow || overlap(other.box, box) > (sameKind ? 0.4 : 0.75);
+      // The back or the cushions of a sofa, taken for another seat.
+      const isBack =
+        isSeat(other) &&
+        isSeat({ id, box }) &&
+        inside(box, other.box) > 0.8 &&
+        box.ymax < other.box.ymax - height(other.box) * 0.3;
+      return isPart || isBelow || isBack || overlap(other.box, box) > (sameKind ? 0.4 : 0.75);
     });
     if (!isRepeated && result.length < MAX_SUGGESTIONS) result.push({ id, box, ...(isOn && { has: isOn }) });
   };
@@ -386,6 +392,8 @@ const onFloor = (view: PhotoView, point: Point): Vec3 => {
 
 /** Usual heights of a ceiling, in metres. */
 export const CEILINGS = [2.2, 4] as const;
+/** Homes hardly ever have a higher one, and the size of everything else depends on it. */
+const HIGHEST_GUESS = 3;
 
 /** From where the photo was taken: height in the photo of the horizon, and height of the camera in metres. */
 export interface Eye {
@@ -442,28 +450,12 @@ export const findEye = (
 
 /** Height of the ceiling when the camera was at a known height. */
 export const guessCeiling = ({ horizon, height: eye }: Eye, wall: { top: number; foot: number }) =>
-  Math.round(limit((eye * (wall.foot - wall.top)) / Math.max(1, wall.foot - horizon), CEILINGS) * 10) / 10;
+  Math.round(
+    limit((eye * (wall.foot - wall.top)) / Math.max(1, wall.foot - horizon), [CEILINGS[0], HIGHEST_GUESS]) *
+      10,
+  ) / 10;
 
-const NEAR_WALL = 0.9;
-const TALL = [...TALL_FURNITURE, "floor-lamp", "plant", "drawers"];
 const isLow = ({ id }: { id: string }) => ["coffee-table", "pouf"].includes(kindOf(id));
-const BY_THE_WALL = [
-  "sofa",
-  "bed",
-  "bookcase",
-  "drawers",
-  "sideboard",
-  "wardrobe",
-  "nightstand",
-  "kitchen-unit",
-  "cooker",
-  "fridge",
-  "washing-machine",
-  "toilet",
-  "washbasin",
-  "bathtub",
-  "shower",
-];
 
 /** A photo is not more precise than 5 cm. */
 const toStep = (metres: number) => Math.round(metres * 20) / 20;
@@ -481,6 +473,8 @@ export const eyeOf = (view: PhotoView): Omit<Photo, "image"> => {
     fov: (half * 360) / Math.PI,
   };
 };
+
+const distance = (a: Item, b: Item) => Math.hypot(...a.position.map((value, i) => value - b.position[i]!));
 
 /** Builds the room of the photo with the pieces the person has confirmed. */
 export const buildDesign = (
@@ -503,91 +497,23 @@ export const buildDesign = (
     return { size: wanted.map((side, axis) => limit(side, [piece.min[axis]!, piece.max[axis]!])) as Vec3 };
   };
 
-  /** Part of the room between the sides of a box, for something that takes from `back` to `front`. */
-  const spanOf = (box: Detection["box"], back: number, front: number) => {
-    const at = (x: number, z: number) => hitPlane(view, [x, centre(box)[1]], 2, z)?.[0];
-    const lefts = [at(box.xmin, back), at(box.xmin, front)];
-    const rights = [at(box.xmax, back), at(box.xmax, front)];
-    if ([...lefts, ...rights].includes(undefined)) return null;
-    // Both the near and the far corners have to be inside the box.
-    const [from, to] = [Math.max(...(lefts as number[])), Math.min(...(rights as number[]))];
-    return to - from > 0.1 ? { from, to } : null;
-  };
-
-  /** Chairs and tables always have about the same height, so their top tells where they are even if their feet are hidden. */
-  const standByHeight = (suggestion: Suggestion): Item | null => {
-    const { id, box } = suggestion;
-    const isTable = kindOf(id) === "table";
-    if (!isTable && kindOf(id) !== "chair") return null;
-    const [usualWidth, tall, usualDepth] = findPiece(id)!.size;
-    const top = hitPlane(view, [centre(box)[0], box.ymin], 1, tall)?.[2];
-    // Seen from too low, the top says nothing.
-    if (top === undefined || view.camera[1] < tall + 0.2 || top < -0.3 || top > view.camera[2]) return null;
-    const feet = onFloor(view, bottom(box))[2];
-    const { width: photoWidth, height: photoHeight } = view.image;
-    const isCutBelow = box.ymax > photoHeight * 0.985;
-    // The top of a table starts at its far edge, and the back of a chair is about over its middle.
-    const back = isTable ? top : top - usualDepth / 2;
-    const seen = feet - back;
-    const isWhole = !isCutBelow && (isTable ? seen > 0.5 && seen < 1.4 : Math.abs(seen - usualDepth) < 0.35);
-    const depth = isWhole && isTable ? seen : usualDepth;
-    const front = isWhole ? feet : back + depth;
-    // A round one is widest along its middle.
-    const { isRound } = findPiece(id) as CustomObject;
-    const span = isRound
-      ? spanOf(box, front - depth / 2, front - depth / 2)
-      : spanOf(box, front - depth, front);
-    if (!span) return null;
-    let { from, to } = span;
-    // What the photo cuts goes on outside it.
-    if (isTable && box.xmin < photoWidth * 0.01) from = Math.min(from, to - usualWidth);
-    if (isTable && box.xmax > photoWidth * 0.99) to = Math.max(to, from + usualWidth);
-    const size = fit(id, isTable ? to - from : usualWidth, tall, depth);
-    return createItem(id, toRoom([(from + to) / 2, 0, front - depth / 2]), size);
-  };
-
   const placed = new Map<Suggestion, Item>();
-  const standOnFloor = (suggestion: Suggestion): Item => {
+  const layRug = (suggestion: Suggestion): Item => {
     const { id, box } = suggestion;
-    const byHeight = standByHeight(suggestion);
-    if (byHeight) return byHeight;
-    const piece = findPiece(id)!;
     const front = onFloor(view, bottom(box));
     const real = Math.abs(onFloor(view, [box.xmax, box.ymax])[0] - onFloor(view, [box.xmin, box.ymax])[0]);
-    const [x, , z] = toRoom(front);
-
-    if (id === "rug") {
-      const place = placeRug(view, suggestion) ?? {
-        left: front[0] - real / 2,
-        right: front[0] + real / 2,
-        far: onFloor(view, [centre(box)[0], box.ymin])[2],
-        near: front[2],
-      };
-      const { left, right, far, near } = place;
-      const size = fit(id, right - left, undefined, near - far);
-      return createItem(id, toRoom([(left + right) / 2, 0, (far + near) / 2]), size);
-    }
-
-    const isAgainstBack = front[2] < piece.size[2] + 0.5;
-    const isWallPiece = BY_THE_WALL.includes(kindOf(id));
-    const side =
-      isAgainstBack || !isWallPiece
-        ? 0
-        : front[0] < NEAR_WALL
-          ? 90
-          : front[0] > view.wallWidth - NEAR_WALL
-            ? 270
-            : 0;
-    // The top of the box, at the distance of the front of the piece.
-    const top = hitPlane(view, [centre(box)[0], box.ymin], 2, front[2])?.[1];
-    // The top of a low piece shows its back edge, so it looks taller than it is.
-    const tall = top !== undefined && TALL.includes(kindOf(id)) ? top : undefined;
-    // Seen from the side, the width of the box says little about the piece.
-    const item = createItem(id, [x, 0, z], side ? { yaw: side } : fit(id, real, tall));
-    const depth = sizeOf(item)[side ? 0 : 2];
-    const isSnapped = isAgainstBack && isWallPiece;
-    return { ...item, position: [x, 0, isSnapped ? BACK : z - depth / 2] };
+    const { left, right, far, near } = placeRug(view, suggestion) ?? {
+      left: front[0] - real / 2,
+      right: front[0] + real / 2,
+      far: onFloor(view, [centre(box)[0], box.ymin])[2],
+      near: front[2],
+    };
+    const size = fit(id, Math.min(right - left, room.width), undefined, Math.min(near - far, room.depth));
+    return settle(createItem(id, toRoom([(left + right) / 2, 0, (far + near) / 2]), size), room);
   };
+  /** What is lower in the photo is closer, and may hide a part. */
+  const hidersOf = ({ box }: Suggestion) =>
+    suggestions.filter((other) => other.id !== "rug" && other.box.ymax > box.ymax).map((other) => other.box);
 
   const hang = ({ id, box }: Suggestion): Item => {
     const middle = centre(box);
@@ -626,73 +552,82 @@ export const buildDesign = (
     return createItem(id, position, { yaw: seat.yaw });
   };
 
-  const place = (suggestion: Suggestion): Item => {
+  /** Free place on a piece of furniture, the closest to where it was seen. */
+  const standOn = (item: Item, support: Item): Item | null => {
+    const [reach] = sizeOf(support);
+    const turn = (support.yaw * Math.PI) / 180;
+    const [x, , z] = support.position;
+    const seen = (item.position[0] - x) * Math.cos(turn) - (item.position[2] - z) * Math.sin(turn);
+    const most = Math.max(0, (reach - sizeOf(item)[0]) / 2);
+    const others = [...placed.values()].filter((other) => other !== support);
+    const spots = Array.from({ length: 21 }, (_, i) => (i / 10 - 1) * most)
+      .sort((a, b) => Math.abs(a - seen) - Math.abs(b - seen))
+      .map((along): Item => {
+        const position: Vec3 = [x + along * Math.cos(turn), sizeOf(support)[1], z - along * Math.sin(turn)];
+        return { ...item, position, yaw: support.yaw };
+      });
+    const isFree = (spot: Item) => others.every((other) => !isTouching(spot, other));
+    return spots.find(isFree) ?? null;
+  };
+
+  /** Null when there is no sensible place for it: better without it than floating or inside something else. */
+  const place = (suggestion: Suggestion): Item | null => {
     const { id, box } = suggestion;
-    const { mount } = findPiece(id)!;
-    if (mount === "wall") return hang(suggestion);
+    const { mount, opening } = findPiece(id)!;
+    const items = [...placed.values()];
+    if (id === "rug") return layRug(suggestion);
+    if (mount === "floor") return locate(view, { id, box, hiders: hidersOf(suggestion) }, items, room);
     if (mount === "ceiling") {
       const hit = hitPlane(view, bottom(box), 1, view.height - findPiece(id)!.size[1]);
       const isInside = hit && hit[2] >= 0 && hit[2] <= view.camera[2];
-      return createItem(id, isInside ? toRoom(hit) : [0, 0, BACK + room.depth / 2]);
+      const item = settle(createItem(id, isInside ? toRoom(hit) : [0, 0, BACK + room.depth / 2]), room);
+      return items.some((other) => isTouching(item, other)) ? null : item;
     }
-    if (mount === "floor") return standOnFloor(suggestion);
-
     if (id === "cushion") {
       const seat = [...placed].find(([other]) => isSeat(other) && contains(other.box, centre(box)));
-      if (seat) return onSeat(suggestion, seat[0].box, seat[1]);
+      return seat ? onSeat(suggestion, seat[0].box, seat[1]) : null;
     }
-    const support = placed.get(supportOf(box, [...placed.keys()])!);
-    // Without furniture under it, a television hangs on the wall.
     const hung = hang(suggestion);
-    if (!support) return hung;
-    const [reach] = sizeOf(support);
-    const x = limit(hung.position[0], [support.position[0] - reach * 0.4, support.position[0] + reach * 0.4]);
-    // It was measured as if it were on the wall, but it is closer.
-    const closeness = 1 - (support.position[2] - BACK) / view.camera[2];
-    const size = fit(id, hung.size![0] * closeness, hung.size![1] * closeness);
-    return createItem(id, [x, sizeOf(support)[1], support.position[2]], { yaw: support.yaw, ...size });
+    if (id === "curtain") {
+      const item = settle(hung, room);
+      return items.some((other) => other.id === "curtain" && isTouching(item, other)) ? null : item;
+    }
+    const support = mount === "surface" && placed.get(supportOf(box, [...placed.keys()])!);
+    if (support) {
+      // It was measured as if it were on the wall, but it is closer.
+      const closeness = 1 - (support.position[2] - BACK) / view.camera[2];
+      return standOn({ ...hung, ...fit(id, hung.size![0] * closeness, hung.size![1] * closeness) }, support);
+    }
+    // Without furniture under it, a television hangs on the wall.
+    if (mount === "surface" && id !== "tv") return null;
+    const wanted = settle(hung, room);
+    const free = settleInGap(hung, { version: 3, room, items });
+    const isNear = distance(free, wanted) < (opening ? 0.6 : 1);
+    return isNear && items.every((other) => !isTouching(free, other)) ? free : null;
   };
 
-  /** Often only the top of a low table is seen, which puts it inside the sofa behind: brings it forward. */
-  const clear = (item: Item): Item => {
-    if (!isLow(item)) return item;
-    const half = footprint(item);
-    const [x, y, z] = item.position;
-    const fronts = [...placed.values()]
-      .filter(({ id }) => ["sofa", "armchair", "bed"].includes(kindOf(id)))
-      .filter((other) => {
-        const { x: wide, z: deep } = footprint(other);
-        const [otherX, , otherZ] = other.position;
-        return Math.abs(x - otherX) < half.x + wide && Math.abs(z - otherZ) < half.z + deep;
-      })
-      .map((other) => other.position[2] + footprint(other).z + 0.3 + half.z);
-    return { ...item, position: [x, y, Math.max(z, ...fronts)] };
+  // What is part of the walls comes first, and what leans on something else, last.
+  const turnOf = ({ id }: Suggestion) => {
+    const { mount, opening } = findPiece(id)!;
+    if (opening) return 0;
+    if (id === "curtain" || id === "rug") return 1;
+    if (mount === "floor") return kindOf(id) === "chair" ? 4 : isLow({ id }) ? 3 : 2;
+    return mount === "surface" ? 5 : 6;
   };
-
-  // Chairs go around their table afterwards.
-  const isBulky = ({ id }: Item) =>
-    findPiece(id)!.mount === "floor" && id !== "rug" && kindOf(id) !== "chair";
-  // Furniture first: the rest leans on it.
-  const isSmall = ({ id }: Suggestion) => findPiece(id)!.mount === "surface";
-  const turn = (suggestion: Suggestion) => (isSmall(suggestion) ? 2 : isLow(suggestion) ? 1 : 0);
-  for (const suggestion of [...suggestions].sort((a, b) => turn(a) - turn(b))) {
+  const isLarger = (a: Suggestion, b: Suggestion) =>
+    width(b.box) * height(b.box) - width(a.box) * height(a.box);
+  for (const suggestion of [...suggestions].sort((a, b) => turnOf(a) - turnOf(b) || isLarger(a, b))) {
     const { colors, image } = suggestion;
-    const item = { ...place(suggestion), ...(colors && { colors }), ...(image && { image }) };
-    // Inside the room first: a table seen beyond the wall ends up in the sofa.
-    const settled = settle(clear(settle(item, room)), room);
-    const isApart = !isBulky(settled) || isLow(settled);
-    placed.set(
-      suggestion,
-      isApart ? settled : moveApart(settled, [...placed.values()].filter(isBulky), room),
-    );
+    const item = place(suggestion);
+    if (item) placed.set(suggestion, { ...item, ...(colors && { colors }), ...(image && { image }) });
   }
-  const items = seatAround([...placed.values()], room);
-  // The photo shows this wall, and what hangs there would cover the window.
-  const isLeftTaken = items.some(
-    ({ id, yaw, position: [, , z] }) => findPiece(id)!.mount === "wall" && yaw === 90 && z < 1,
-  );
-  const usual = () => usualWindow(room, isLeftTaken ? "front" : "left");
-  const curtain = items.find(({ id }) => id === "curtain");
+  const items = [...placed.values()];
   if (items.some(isWindow)) return { version: 3, room, items };
-  return { version: 3, room, items: [...items, ...(curtain ? [windowBehind(curtain, room)] : usual())] };
+  const curtain = items.find(({ id }) => id === "curtain");
+  if (curtain) return { version: 3, room, items: [...items, windowBehind(curtain, room)] };
+  // The photo does not show where the light comes from: any wall will do if nothing is in front of it.
+  const pairs = (["left", "front", "right"] as const).map((wall) => usualWindow(room, wall));
+  const options: Item[][] = [...pairs, ...pairs.map(([window]) => [window])];
+  const isClear = (pair: Item[]) => pair.every((one) => items.every((other) => !isTouching(one, other)));
+  return { version: 3, room, items: [...items, ...(options.find(isClear) ?? [])] };
 };

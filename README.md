@@ -15,7 +15,7 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 ## What you can do
 
-**Start from a photo.** Choose a picture of your room, empty or furnished. Casa 3D looks for the back wall and suggests its four corners, which you can correct. Then it finds the furniture, the doors and the windows, works out where they are and how big they are, and builds each one with those measurements and the colours of the photo. The floor and the walls take their colour too. Pictures and rugs keep their image, and chairs are lined up with their table and face it. If something is missed, you point it out by drawing a box on the photo. If the photo is of a corner, a button looks for the edge between the two walls. Before creating the room you choose what to keep, or leave it empty to decorate it from scratch.
+**Start from a photo.** Take a picture of your room with your phone or choose one you have, empty or furnished. Casa 3D looks for the back wall and suggests its four corners, which you can correct. Then it finds the furniture, the doors and the windows, works out where they are and how big they are, and builds each one with those measurements and the colours of the photo. The floor and the walls take their colour too. Pictures and rugs keep their image. No piece ends up inside another: chairs go around their table, and what has no sensible place is left out. You start by looking at the room from where the photo was taken. If something is missed, you point it out by drawing a box on the photo. If the photo is of a corner, a button looks for the edge between the two walls. Before creating the room you choose what to keep, or leave it empty to decorate it from scratch.
 
 **Decorate it.**
 
@@ -57,7 +57,7 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 1. The back wall is found as the outline that best follows the changes of colour in the photo, ignoring what the furniture hides. In a photo of a corner it looks for the edge, and the angle of the camera decides how the four seams leave it. See `src/photo/corners.ts`.
 2. The four corners give the position of the camera and the width of the wall, from the height of the ceiling. When whole chairs are in view, their size, which hardly varies, also gives the height of the ceiling and the tilt of the camera. See `src/photo/geometry.ts` and `src/photo/suggest.ts`.
 3. A detector runs apart, without holding up the page, and returns the outline of each piece of furniture, the floor and the walls in a single pass. The outline says where to read the colours and which part of the photo is a rug. See `src/photo/detector.worker.ts` and `src/photo/segments.ts`.
-4. Each outline is projected onto the floor or the wall to get its place and its size in metres. Tables and chairs are placed by their height when their legs are hidden (`src/photo/suggest.ts`), and finally lined up with each other (`src/photo/arrange.ts`).
+4. Each piece is tried in many places, turns and sizes, and stays where its outline, seen from the camera of the photo, best matches the one detected. What hides it counts, and so do usual sizes, the walls and the pieces already placed, which it cannot go into (`src/photo/locate.ts` and `src/photo/suggest.ts`).
 
 **From an article to a piece.** When the background of the photo is plain, the article is separated from it to read its colours and proportions (`src/photo/image.ts` and `src/photo/dress.ts`). The same detector suggests the type and you confirm it.
 

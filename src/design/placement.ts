@@ -33,6 +33,18 @@ export const footprint = (item: Item) => {
   return { x: (width * cos + depth * sin) / 2, z: (width * sin + depth * cos) / 2 };
 };
 
+/** Whether two pieces share a place in the room, whatever they are. */
+export const isTouching = (a: Item, b: Item, slack = 0.02) => {
+  const [half, taken] = [footprint(a), footprint(b)];
+  const [x, y, z] = a.position;
+  const [otherX, otherY, otherZ] = b.position;
+  return (
+    half.x + taken.x - Math.abs(x - otherX) > slack &&
+    half.z + taken.z - Math.abs(z - otherZ) > slack &&
+    Math.min(y + sizeOf(a)[1], otherY + sizeOf(b)[1]) - Math.max(y, otherY) > slack
+  );
+};
+
 /** Nearest valid place for a piece: inside the room and held by what should hold it. */
 export const settle = (item: Item, room: RoomSpec): Item => {
   const bounds = roomBounds(room);
