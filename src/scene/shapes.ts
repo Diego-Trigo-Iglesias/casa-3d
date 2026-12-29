@@ -184,11 +184,16 @@ export const shell = (width: number, height: number, depth: number, seat: number
 /** Hanging cloth with folds, thicker towards the bottom. It hangs from y = height. */
 export const folds = (width: number, height: number, depth: number): BufferGeometry => {
   const waves = Math.max(2, Math.round(width / 0.13));
-  return bend(waves * 8, 6, (across, along) => {
+  const geometry = bend(waves * 8, 6, (across, along) => {
     const turn = across * waves * Math.PI * 2;
     const size = (depth / 2) * (1 - along * 0.35);
     return [(across - 0.5) * width + Math.sin(turn * 2) * 0.006, along * height, Math.sin(turn) * size];
   });
+  // The drawing follows the cloth through its folds, not the side that each one faces.
+  const { position, uv } = geometry.attributes;
+  for (let i = 0; i < position!.count; i++) uv!.setXY(i, position!.getX(i) * 1.6, position!.getY(i));
+  geometry.userData.isInMetres = true;
+  return geometry;
 };
 
 /** Bent tube through some points. */

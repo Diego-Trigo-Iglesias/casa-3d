@@ -1,28 +1,38 @@
 import { catalog, CATEGORIES, customObjects, findPiece, FINISHES, nameOf, objects } from "../data/objects";
 import type { Category, Finish, Vec3 } from "../data/objects";
+import { ideas } from "../data/ideas";
+import { COLORS, LEATHERS, PAINTS, PATTERNS, WOODS } from "../data/patterns";
+import type { Pattern } from "../data/patterns";
 import {
   createItem,
   COVERINGS,
   coverWall,
+  finishesOf,
+  finishOf,
   FLOORS,
-  PATTERNS,
-  paintAll,
+  inkOf,
+  patternOf,
+  patternsFor,
   ROOM_LIMITS,
+  setPattern,
   sizeOf,
   swapPiece,
+  wallInk,
   WALLS,
 } from "../design/design";
-import type { Article, Covering, Design, Floor, Item, Pattern } from "../design/design";
+import type { Article, Covering, Design, Floor, Item, RoomSpec, Wall } from "../design/design";
 import { BACK, canHold, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
 import { checkFit } from "../design/fit";
 import { curtainFor, isWindow } from "../design/openings";
 import { openImage, toPhoto } from "../photo/image";
 import type { Stage } from "../scene/Stage";
+import { isPrint } from "../scene/materials";
 import { cameraWay, showInCamera } from "./camera";
-import { field, fillSelect, get, pieceButton, plainText, thumb } from "./dom";
+import { field, get, pieceButton, plainText, thumb } from "./dom";
 import { createFitted } from "./fitted";
 import { createItemAssistant } from "./item";
 import { createLibrary } from "./library";
+import { colorSamples, createLook } from "./looks";
 import { AXES, clamp, readSize, showSize } from "./measures";
 
 interface EditorHost {
@@ -31,17 +41,59 @@ interface EditorHost {
   roomName: () => string;
   /** Keeps the change: it can be undone and it is saved. */
   commit: (design: Design) => void;
+  /** Goes inside the room, from where things are seen up close. */
+  goInside: () => void;
   notify: (text: string) => void;
 }
 
 const PHOTO_LIMIT = 1024;
 const BAD_IMAGE = "No se pudo abrir esa imagen. Prueba con un archivo JPG o PNG.";
+/** Degrees that each touch of «Girar» adds. */
+const TURN = 45;
 
-export const createEditor = ({ stage, design, roomName, commit, notify }: EditorHost) => {
+const PANELS = {
+  add: "Añadir",
+  piece: "",
+  room: "Paredes y suelo",
+  pieces: "Mis muebles",
+  save: "Guardar y compartir",
+} as const;
+export type Panel = keyof typeof PANELS;
+
+type SurfaceName = Wall | "floor" | "size";
+const SURFACES: Record<SurfaceName, string> = {
+  back: "Pared del fondo",
+  left: "Izquierda",
+  right: "Derecha",
+  front: "De delante",
+  floor: "Suelo",
+  size: "Medidas",
+};
+
+const WOODEN = /^(Madera|Patas|Marco|Estructura|Baldas|Soportes|Barra|Pie|Cable|Puerta|Puertas|Tirador)$/;
+const paletteFor = (part: string, finish?: Finish) => {
+  if (finish === "leather") return LEATHERS;
+  return finish === "wood" || (!finish && WOODEN.test(part)) ? WOODS : COLORS;
+};
+const finishSample = (finish: Finish) => ({
+  value: finish,
+  name: FINISHES[finish],
+  image: `swatches/finish-${finish}`,
+});
+const patternSample = (pattern: Pattern) => ({
+  value: pattern,
+  name: PATTERNS[pattern],
+  image: `swatches/pattern-${pattern}`,
+});
+
+export const createEditor = ({ stage, design, roomName, commit, goInside, notify }: EditorHost) => {
+  const panel = get("editor");
   const pieceForm = get<HTMLFormElement>("piece");
   const roomForm = get<HTMLFormElement>("room");
-  const tabs = document.querySelectorAll<HTMLInputElement>("input[name=tab]");
+  const zoomButton = get<HTMLButtonElement>("zoom");
   let selected: string | null = null;
+  let opened: Panel | null = null;
+  let surface: SurfaceName = "back";
   /** Change being made with the pointer or a slider, not kept yet. */
   let draft: Design | null = null;
   let hasCamera = false;
@@ -49,18 +101,46 @@ export const createEditor = ({ stage, design, roomName, commit, notify }: Editor
 
   const current = () => design().items.find(({ uid }) => uid === selected);
 
-  const openTab = (name: string) => {
-    tabs.forEach((tab) => (tab.checked = tab.value === name));
-    document.querySelectorAll<HTMLElement>("#editor > .tab").forEach((section) => {
+  /** Null closes it, and the room takes all the space. */
+  const open = (name: Panel | null) => {
+    const wasOpen = opened !== null;
+    if (name !== opened) panel.scrollTop = 0;
+    opened = name;
+    panel.hidden = !name;
+    document.body.classList.toggle("has-panel", name !== null);
+    document.querySelectorAll<HTMLElement>(".dock button").forEach((button) => {
+      button.setAttribute("aria-expanded", String(button.dataset.panel === name));
+    });
+    panel.querySelectorAll<HTMLElement>(":scope > .tab").forEach((section) => {
       section.hidden = section.dataset.tab !== name;
     });
+    if (name && name !== "piece") get("editor-title").textContent = PANELS[name];
+    if (name) notify("");
+    if (wasOpen !== (name !== null)) stage.reframe();
+  };
+
+  const zoom = (isClose: boolean) => {
+    zoomButton.setAttribute("aria-pressed", String(isClose));
+    if (isClose) goInside();
+    stage.focus(isClose ? selected : null);
   };
 
   const select = (uid: string | null) => {
+    if (uid !== selected) zoomButton.setAttribute("aria-pressed", "false");
     selected = uid;
     stage.select(uid);
-    if (uid) openTab("piece");
     refresh();
+    if (uid) open("piece");
+    else if (opened === "piece") open(null);
+  };
+  const openPanel = (name: Panel | null) => {
+    if (selected) select(null);
+    open(name);
+  };
+  const openSurface = (name: SurfaceName) => {
+    surface = name;
+    openPanel("room");
+    refreshRoom();
   };
 
   const change = (edit: Partial<Item>) => {
@@ -103,8 +183,11 @@ export const createEditor = ({ stage, design, roomName, commit, notify }: Editor
       return select(curtain.uid);
     }
     const item = createItem(id, [x, heights[mount], mount === "wall" ? BACK : z], extra);
-    commit({ ...design(), items: [...design().items, settleInGap(item, design())] });
+    const placed = settleInGap(item, design());
+    commit({ ...design(), items: [...design().items, placed] });
     select(item.uid);
+    // What has just been added is always seen, also in a small window.
+    if (!stage.sees(placed)) zoom(true);
   };
 
   const duplicate = () => {
@@ -127,71 +210,151 @@ export const createEditor = ({ stage, design, roomName, commit, notify }: Editor
     select(null);
   };
 
-  /** What does not fit. Each warning leads to its piece. */
-  const refreshFit = () => {
+  /** Every piece of the room, with what does not fit first. */
+  const refreshPieces = () => {
     const warnings = checkFit(design());
-    get("fit").classList.toggle("has-warnings", warnings.length > 0);
-    get("fit-title").textContent = warnings.length
-      ? `¿Cabe? ${warnings.length} ${warnings.length === 1 ? "aviso" : "avisos"}`
-      : "¿Cabe? Todo en orden";
-    get("fit-list").replaceChildren(
-      ...warnings.map(({ uid, text }) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = text;
-        button.addEventListener("click", () => select(uid));
-        const item = document.createElement("li");
-        item.append(button);
-        return item;
-      }),
-    );
-    get("fit-hint").textContent = warnings.length
-      ? "Toca un aviso para ir a su pieza."
-      : "Se miran los choques, las puertas, el paso de 60 cm y el sitio para abrir cada mueble.";
+    const troubled = new Set(warnings.map(({ uid }) => uid));
+    const count = get("fit-count");
+    count.hidden = !troubled.size;
+    count.textContent = String(troubled.size);
+    count.setAttribute("aria-label", `${troubled.size} con avisos`);
+    get("fit-hint").textContent = troubled.size
+      ? "¿Cabe todo? Hay avisos. Toca un mueble para ir a él."
+      : "¿Cabe todo? Sí: nada choca, las puertas abren y se puede pasar. Toca un mueble para ir a él.";
+    const names = new Map<string, number>();
+    const rows = design().items.map(({ uid, id }) => {
+      const times = (names.get(id) ?? 0) + 1;
+      names.set(id, times);
+      const button = pieceButton(thumb(id), "", () => select(uid));
+      const text = document.createElement("span");
+      text.textContent = findPiece(id)!.name + (times > 1 ? ` ${times}` : "");
+      for (const warning of warnings.filter((other) => other.uid === uid)) {
+        const note = document.createElement("small");
+        note.textContent = warning.text;
+        text.append(note);
+      }
+      button.append(text);
+      const row = document.createElement("li");
+      row.append(button);
+      return { row, isFine: !troubled.has(uid) };
+    });
+    rows.sort((a, b) => Number(a.isFine) - Number(b.isFine));
+    get("pieces-list").replaceChildren(...rows.map(({ row }) => row));
   };
 
   const refresh = () => {
-    const { items, room } = design();
-    refreshFit();
+    refreshPieces();
     if (selected && !current()) {
       selected = null;
       stage.select(null);
+      if (opened === "piece") open(null);
     }
-    const counts = new Map<string, number>();
-    fillSelect(field<HTMLSelectElement>(pieceForm, "uid"), [
-      ["", "Ninguna"],
-      ...items.map(({ uid, id }) => {
-        const count = (counts.get(id) ?? 0) + 1;
-        counts.set(id, count);
-        return [uid, nameOf(findPiece(id)!) + (count > 1 ? ` ${count}` : "")] as const;
-      }),
-    ]);
-    field(pieceForm, "uid").value = selected ?? "";
-    for (const name of [...AXES, "ground", "floor"] as const)
-      field(roomForm, name).value = String(room[name]);
-    for (const wall of WALLS) {
-      field(roomForm, `wall-${wall}`).value = room.walls[wall];
-      field(roomForm, `cover-${wall}`).value = room.coverings?.[wall] ?? "";
-    }
-
+    refreshRoom();
     const item = current();
-    // The parquet is a photo and keeps its own colour.
-    field(roomForm, "ground").parentElement!.hidden = room.floor === "parquet";
-    get("piece-fields").hidden = !item;
-    get("piece-hint").hidden = Boolean(item);
     if (item) refreshPiece(item);
+  };
+
+  const refreshRoom = () => {
+    const { room } = design();
+    for (const input of roomForm.querySelectorAll<HTMLInputElement>("[name=surface]"))
+      input.checked = input.value === surface;
+    get("surface-size").hidden = surface !== "size";
+    get("surface-look").hidden = surface === "size";
+    get("paint-all").hidden = surface === "floor";
+    for (const axis of AXES) field(roomForm, axis).value = String(room[axis]);
+    if (surface === "size") return;
+    if (surface === "floor") {
+      // The parquet is a photo and keeps its own colour.
+      const colors = room.floor === "parquet" ? null : colorSamples(room.floor === "wood" ? WOODS : PAINTS);
+      roomLooks.color.show("Color", colors, room.ground);
+      const floors = Object.entries(FLOORS).map(([value, name]) => ({
+        value,
+        name,
+        image: `swatches/floor-${value}`,
+      }));
+      roomLooks.finish.show("Tipo de suelo", floors, room.floor);
+      return roomLooks.ink.show("", null);
+    }
+    const covering = room.coverings?.[surface];
+    roomLooks.color.show(
+      isPrint(covering) ? "Color del fondo" : "Color",
+      colorSamples(covering === "wood" ? WOODS : PAINTS),
+      room.walls[surface],
+    );
+    const finishes = Object.entries(COVERINGS).map(([value, name]) => ({
+      value,
+      name,
+      image: isPrint(value) ? `swatches/pattern-${value}` : `swatches/wall-${value}`,
+    }));
+    roomLooks.finish.show(
+      "Pintura, revestimiento o papel",
+      [{ value: "", name: "Pintura", image: "swatches/wall-paint" }, ...finishes],
+      covering ?? "",
+    );
+    roomLooks.ink.show(
+      "Color del dibujo",
+      isPrint(covering) ? colorSamples(COLORS) : null,
+      wallInk(room, surface),
+    );
+  };
+
+  const refreshLooks = (item: Item) => {
+    const piece = findPiece(item.id)!;
+    const isModel = "asset" in piece;
+    const finish = finishOf(item);
+    const names = isModel ? [piece.dye?.name] : piece.colorNames;
+    const color = item.colors?.[0] ?? "";
+    looks.color.show(
+      names[0] ? `Color: ${names[0].toLowerCase()}` : "",
+      names[0] ? colorSamples(paletteFor(names[0], finish)) : null,
+      color,
+    );
+    const finishes = (finishesOf(piece) ?? []).map(finishSample);
+    if (isModel)
+      finishes.unshift({ value: "" as Finish, name: "Original" as never, image: `thumbs/${item.id}` });
+    looks.finish.show(
+      "Material",
+      finishes.length > 1 ? finishes : null,
+      isModel && !item.colors ? "" : finish,
+    );
+
+    const patterns = patternsFor(piece, finish);
+    const pattern = item.image ? "" : patternOf(item);
+    looks.pattern.show(
+      item.id === "picture" ? "Motivo" : "Estampado",
+      patterns.length ? patterns.map(patternSample) : null,
+      pattern,
+    );
+    const hasInk = patterns.length > 0 && item.id !== "rug" && pattern !== "" && pattern !== "plain";
+    looks.ink.show("Color del dibujo", hasInk ? colorSamples(COLORS) : null, inkOf(item));
+    looks.second.show(
+      names[1] ? `Color: ${names[1].toLowerCase()}` : "",
+      names[1] ? colorSamples(paletteFor(names[1])) : null,
+      item.colors?.[1],
+    );
+  };
+
+  /** Shows one part of the card of the piece, or the first one that it has. */
+  const showPart = () => {
+    const inputs = [...pieceForm.querySelectorAll<HTMLInputElement>("[name=part]")];
+    const isShown = (input: HTMLInputElement) => !input.parentElement!.hidden;
+    const chosen = inputs.find((input) => input.checked && isShown(input)) ?? inputs.find(isShown)!;
+    chosen.checked = true;
+    pieceForm.querySelectorAll<HTMLElement>("[data-part]").forEach((part) => {
+      part.hidden = part.dataset.part !== chosen.value;
+    });
   };
 
   const refreshPiece = (item: Item) => {
     const piece = findPiece(item.id)!;
     const isCustom = "colors" in piece;
+    get("editor-title").textContent = piece.name;
     const visible: Record<string, boolean> = {
+      look: isCustom ? piece.colorNames.length > 0 : piece.dye !== undefined,
       yaw: piece.mount !== "wall",
       scale: !isCustom,
       size: isCustom,
-      colors: isCustom && piece.colorNames.length > 0,
-      finish: isCustom && piece.finishes !== undefined,
-      pattern: item.id === "rug",
+      round: item.id === "rug",
       image: item.id === "rug" || item.id === "picture",
       fitted: item.modules !== undefined,
       camera: hasCamera && (piece.mount === "floor" || piece.mount === "surface"),
@@ -199,38 +362,27 @@ export const createEditor = ({ stage, design, roomName, commit, notify }: Editor
     pieceForm.querySelectorAll<HTMLElement>("[data-for]").forEach((part) => {
       part.hidden = !visible[part.dataset.for!];
     });
+    showPart();
     get("clear-image").hidden = !item.image;
+    refreshLooks(item);
 
     const similar = catalog.filter(
       ({ category, mount }) => category === piece.category && mount === piece.mount,
     );
-    fillSelect(
-      field<HTMLSelectElement>(pieceForm, "id"),
-      similar.map((other) => [other.id, nameOf(other)]),
+    get("swaps").replaceChildren(
+      ...similar.map((other) => {
+        const button = pieceButton(thumb(other.id), nameOf(other), () =>
+          commit(updateItem(design(), swapPiece(current()!, other.id))),
+        );
+        button.setAttribute("aria-pressed", String(other.id === item.id));
+        return button;
+      }),
     );
-    field(pieceForm, "id").value = item.id;
     field(pieceForm, "yaw").value = String(item.yaw);
     field(pieceForm, "scale").value = String(Math.round(item.scale * 100));
     refreshOutputs();
     if (item.modules) fitted.refresh(item);
-    if (!isCustom) return;
-    showSize(pieceForm, piece, item.size!);
-    [0, 1].forEach((index) => {
-      const name = piece.colorNames[index];
-      const input = field(pieceForm, `color${index}`);
-      input.parentElement!.hidden = !name;
-      if (!name) return;
-      input.value = item.colors![index]!;
-      input.parentElement!.querySelector("span")!.textContent = name;
-    });
-    if (piece.finishes) {
-      fillSelect(
-        field<HTMLSelectElement>(pieceForm, "finish"),
-        piece.finishes.map((finish) => [finish, FINISHES[finish]]),
-      );
-      field(pieceForm, "finish").value = item.finish ?? piece.finishes[0]!;
-    }
-    field(pieceForm, "pattern").value = item.pattern ?? "plain";
+    if (isCustom) showSize(pieceForm, piece, item.size!);
     field(pieceForm, "round").checked = Boolean(item.round);
   };
 
@@ -242,6 +394,50 @@ export const createEditor = ({ stage, design, roomName, commit, notify }: Editor
       const input = field(pieceForm, name);
       input.parentElement!.querySelector("output")!.value = input.value + sign;
     }
+  };
+
+  const setColor = (index: number) => (value: string) => {
+    const colors = current()?.colors ?? [value];
+    change({ colors: colors.map((color, i) => (i === index ? value : color)) });
+  };
+  const looks = {
+    color: createLook("look-color", setColor(0)),
+    finish: createLook("look-finish", (value) => {
+      // Empty: the model as it was scanned.
+      if (!value) return change({ colors: undefined, finish: undefined, pattern: undefined, ink: undefined });
+      const finish = value as Finish;
+      const usual = Object.keys(paletteFor("", finish))[1]!;
+      const canPrint = patternsFor(findPiece(current()!.id)!, finish).length > 0;
+      change({
+        finish,
+        colors: current()!.colors ?? [usual],
+        ...(!canPrint && { pattern: undefined, ink: undefined }),
+      });
+    }),
+    pattern: createLook("look-pattern", (value) => change(setPattern(current()!, value as Pattern))),
+    ink: createLook("look-ink", (ink) => change({ ink })),
+    second: createLook("look-second", setColor(1)),
+  };
+  const changeRoom = (edit: (room: RoomSpec, wall: Wall) => RoomSpec) =>
+    commit({ ...design(), room: edit(design().room, surface as Wall) });
+  const roomLooks = {
+    color: createLook("room-color", (value) =>
+      changeRoom((room, wall) =>
+        surface === "floor"
+          ? { ...room, ground: value }
+          : { ...room, walls: { ...room.walls, [wall]: value } },
+      ),
+    ),
+    finish: createLook("room-finish", (value) =>
+      changeRoom((room, wall) =>
+        surface === "floor"
+          ? { ...room, floor: value as Floor }
+          : coverWall(room, wall, value as Covering | ""),
+      ),
+    ),
+    ink: createLook("room-ink", (value) =>
+      changeRoom((room, wall) => ({ ...room, inks: { ...room.inks, [wall]: value } })),
+    ),
   };
 
   const setPhoto = async (input: HTMLInputElement) => {
@@ -274,56 +470,104 @@ export const createEditor = ({ stage, design, roomName, commit, notify }: Editor
     }
   });
 
-  const listPieces = (title: string, pieces: typeof catalog) => {
+  const listPieces = (title: string, buttons: [name: string, button: HTMLButtonElement][]) => {
     const group = document.createElement("section");
     group.className = "catalog-group";
+    group.dataset.title = title;
     const heading = document.createElement("h3");
     heading.textContent = title;
     const list = document.createElement("div");
     list.className = "catalog-list";
-    for (const { id, name } of pieces) {
-      const button = pieceButton(thumb(id), name, () => add(id));
+    for (const [name, button] of buttons) {
       button.dataset.words = plainText(`${name} ${title}`);
       list.append(button);
     }
     group.append(heading, list);
-    get("catalog").append(group);
+    get("catalog-groups").append(group);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.textContent = title;
+    chip.addEventListener("click", () => {
+      category = category === title ? "" : title;
+      searchInput.value = "";
+      filterPieces();
+    });
+    get("categories").append(chip);
   };
+  /** Title of the only group on view. Empty: all of them. */
+  let category = "";
+  const searchInput = get<HTMLInputElement>("search");
   /** Leaves only the pieces with all the words, by name or category. */
-  const filterPieces = (text: string) => {
-    const words = plainText(text).split(/\s+/);
+  const filterPieces = () => {
+    const words = plainText(searchInput.value).split(/\s+/);
     let count = 0;
-    document.querySelectorAll<HTMLElement>(".catalog-group").forEach((group) => {
+    document.querySelectorAll<HTMLElement>("#catalog-groups > section").forEach((group) => {
       const buttons = [...group.querySelectorAll<HTMLElement>("button")];
       for (const button of buttons)
         button.hidden = !words.every((word) => button.dataset.words!.includes(word));
       const shown = buttons.filter((button) => !button.hidden).length;
-      group.hidden = !shown;
+      group.hidden = !shown || (category !== "" && group.dataset.title !== category);
       count += shown;
     });
+    for (const chip of get("categories").children)
+      chip.setAttribute("aria-pressed", String(chip.textContent === category));
     get("search-empty").textContent = count ? "" : "No hay piezas con ese nombre.";
   };
-  const searchInput = get<HTMLInputElement>("search");
-  searchInput.addEventListener("input", () => filterPieces(searchInput.value));
-  for (const [category, title] of Object.entries(CATEGORIES) as [Category, string][])
+  searchInput.addEventListener("input", () => {
+    category = "";
+    filterPieces();
+  });
+  const pieceEntry = (piece: (typeof catalog)[number]) =>
+    [piece.name, pieceButton(thumb(piece.id), piece.name, () => add(piece.id))] as [
+      string,
+      HTMLButtonElement,
+    ];
+  for (const [kind, title] of Object.entries(CATEGORIES) as [Category, string][])
     listPieces(
       title,
-      customObjects.filter((piece) => piece.category === category),
+      customObjects
+        .filter((piece) => piece.category === kind)
+        .flatMap((piece) => [
+          pieceEntry(piece),
+          ...ideas
+            .filter((idea) => idea.piece === piece.id)
+            .map(
+              ({ id, name, look }) =>
+                [name, pieceButton(thumb(id), name, () => add(piece.id, look))] as [
+                  string,
+                  HTMLButtonElement,
+                ],
+            ),
+        ]),
     );
-  listPieces("Objetos del salón de ejemplo", objects);
-  fillSelect(field<HTMLSelectElement>(pieceForm, "pattern"), Object.entries(PATTERNS));
-  fillSelect(field<HTMLSelectElement>(roomForm, "floor"), Object.entries(FLOORS));
-  for (const wall of WALLS)
-    fillSelect(field<HTMLSelectElement>(roomForm, `cover-${wall}`), [
-      ["", "Pintura"],
-      ...Object.entries(COVERINGS),
-    ]);
+  listPieces("Modelos escaneados", objects.map(pieceEntry));
+  filterPieces();
+
+  get("surfaces").append(
+    ...Object.entries(SURFACES).map(([value, name]) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      Object.assign(input, { type: "radio", name: "surface", value });
+      const text = document.createElement("span");
+      text.textContent = name;
+      label.append(input, text);
+      return label;
+    }),
+  );
   for (const name of AXES) {
     const [min, max] = ROOM_LIMITS[name];
     Object.assign(field(roomForm, name), { min: String(min), max: String(max) });
   }
 
-  tabs.forEach((tab) => tab.addEventListener("change", () => openTab(tab.value)));
+  document.querySelectorAll<HTMLElement>(".dock button").forEach((button) =>
+    button.addEventListener("click", () => {
+      const name = button.dataset.panel as Panel;
+      if (opened === name) return openPanel(null);
+      openPanel(name);
+      panel.focus({ preventScroll: true });
+    }),
+  );
+  get("close").addEventListener("click", () => openPanel(null));
   for (const form of [pieceForm, roomForm])
     form.addEventListener("submit", (event) => event.preventDefault());
 
@@ -335,44 +579,47 @@ export const createEditor = ({ stage, design, roomName, commit, notify }: Editor
   });
   pieceForm.addEventListener("change", ({ target }) => {
     const input = target as HTMLInputElement;
-    const { name, value } = input;
+    const { name } = input;
     const item = current();
-    if (name === "uid") return select(value || null);
+    if (name === "part") return showPart();
     if (!item) return;
     if (name === "yaw" || name === "scale") return keepDraft();
-    if (name === "id") {
-      return commit(updateItem(design(), swapPiece(item, value)));
-    }
-    if (name === "finish") return change({ finish: value as Finish });
-    if (name === "pattern") return change({ pattern: value as Pattern });
     if (name === "round") return change({ round: input.checked });
     if (name === "image") return void setPhoto(input);
-    if (name.startsWith("color"))
-      return change({ colors: item.colors!.map((color, i) => (name === `color${i}` ? value : color)) });
     const piece = findPiece(item.id)!;
     if ("min" in piece) change({ size: readSize(pieceForm, piece, item.size!) });
   });
   roomForm.addEventListener("change", ({ target }) => {
     const { name, value, valueAsNumber } = target as HTMLInputElement;
-    const { room } = design();
-    const axis = AXES.find((side) => side === name);
-    if (axis) {
-      const side = Number.isNaN(valueAsNumber) ? room[axis] : clamp(valueAsNumber, ROOM_LIMITS[axis]);
-      commit(updateRoom(design(), { ...room, [axis]: side }));
-      return refresh();
+    if (name === "surface") {
+      surface = value as SurfaceName;
+      return refreshRoom();
     }
-    const wall = WALLS.find((side) => name === `wall-${side}`);
-    if (wall) return commit({ ...design(), room: { ...room, walls: { ...room.walls, [wall]: value } } });
-    const covered = WALLS.find((side) => name === `cover-${side}`);
-    if (covered) return commit({ ...design(), room: coverWall(room, covered, value as Covering | "") });
-    commit({ ...design(), room: { ...room, [name]: name === "floor" ? (value as Floor) : value } });
-  });
-  get("paint-all").addEventListener("click", () => {
+    const axis = AXES.find((side) => side === name);
+    if (!axis) return;
     const { room } = design();
-    const covering = room.coverings?.back ?? "";
-    const covered = WALLS.reduce((spec, wall) => coverWall(spec, wall, covering), room);
-    commit({ ...design(), room: { ...covered, walls: paintAll(room.walls.back) } });
+    const side = Number.isNaN(valueAsNumber) ? room[axis] : clamp(valueAsNumber, ROOM_LIMITS[axis]);
+    commit(updateRoom(design(), { ...room, [axis]: side }));
+    refresh();
   });
+  get("paint-all").addEventListener("click", () =>
+    changeRoom((room, chosen) => {
+      const same = <T>(value: T) => Object.fromEntries(WALLS.map((wall) => [wall, value])) as Record<Wall, T>;
+      const covering = room.coverings?.[chosen];
+      const ink = room.inks?.[chosen];
+      return {
+        ...room,
+        walls: same(room.walls[chosen]),
+        coverings: covering ? same(covering) : {},
+        inks: ink ? same(ink) : {},
+      };
+    }),
+  );
+  get("turn").addEventListener("click", () => {
+    const item = current();
+    if (item) change({ yaw: (item.yaw + TURN) % 360 });
+  });
+  zoomButton.addEventListener("click", () => zoom(zoomButton.getAttribute("aria-pressed") !== "true"));
   get("duplicate").addEventListener("click", duplicate);
   get("remove").addEventListener("click", remove);
   get("open-camera").addEventListener("click", async () => {
@@ -419,8 +666,13 @@ export const createEditor = ({ stage, design, roomName, commit, notify }: Editor
   };
 
   return {
-    openTab,
+    openPanel,
+    openSurface,
+    isOpen: () => opened !== null,
+    /** The whole room is on view again. */
+    endZoom: () => zoomButton.setAttribute("aria-pressed", "false"),
     select,
+    hasSelection: () => selected !== null,
     refresh,
     press,
     drag: (uid: string, position: Vec3) => {

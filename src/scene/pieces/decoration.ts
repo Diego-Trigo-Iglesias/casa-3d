@@ -70,14 +70,8 @@ const mirror: Builder = ({ size: [width, height, depth], colors, box, part }) =>
   part(new PlaneGeometry(width - border, height - border), [0, height / 2, 0], glass);
 };
 
-const cushion: Builder = ({ size: [width, height, depth], colors, soft }) =>
-  soft(
-    [width, height * 0.98, depth * 0.62],
-    [0, height / 2, 0],
-    cloth(colors[0]!),
-    depth * 0.3,
-    [-0.22, 0, 0],
-  );
+const cushion: Builder = ({ size: [width, height, depth], main, soft }) =>
+  soft([width, height * 0.98, depth * 0.62], [0, height / 2, 0], main, depth * 0.3, [-0.22, 0, 0]);
 
 /** Flat round piece that hangs: its face looks at the room. */
 const onWall = (width: number, height: number, thickness: number) =>
@@ -157,9 +151,8 @@ const basket: Builder = ({ size, colors, part }) => {
 };
 
 /** Pair of curtains on their rod, half open. */
-const curtain: Builder = ({ size: [width, height, depth], colors, part }) => {
+const curtain: Builder = ({ size: [width, height, depth], colors, main: fabric, part }) => {
   const metal = plain(colors[1]!, 0.4, 0.6);
-  const fabric = cloth(colors[0]!);
   fabric.side = DoubleSide;
   const rod = height - 0.02;
   part(new CylinderGeometry(0.012, 0.012, width, 16).rotateZ(Math.PI / 2), [0, rod, 0], metal);
