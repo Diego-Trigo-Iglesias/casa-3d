@@ -26,7 +26,7 @@ import type { Design, Item, Photo, RoomSpec } from "../design/design";
 import { BACK, canHold, roomBounds } from "../design/placement";
 import { isOpening, openingsOf } from "../design/openings";
 import { createBounce } from "./bounce";
-import { fitDistance, halton, viewDirection } from "./framing";
+import { fitDistance, halton, standInside, viewDirection } from "./framing";
 import { createLighting, SAMPLE_CYCLE } from "./lighting";
 import type { Lamp, Lighting, TimeOfDay } from "./lighting";
 import { disposeModel, loadModel, placeModel, setSurface } from "./models";
@@ -37,7 +37,6 @@ import { createFloorLoader, createRoom } from "./room";
 import type { Room } from "./room";
 
 const FOV = 42;
-const HOME = { target: new Vector3(0, 0.95, -1), direction: viewDirection(9, 6) };
 const TRAVEL_SECONDS = 1.3;
 /** Frames waiting for the graphics card. More would freeze the page when the person moves again. */
 const MAX_BACKLOG = 2;
@@ -132,7 +131,7 @@ export class Stage {
     this.loadFloor = createFloorLoader(this.anisotropy);
     this.lighting = createLighting(this.isTouch ? 1024 : 2048);
     this.outline.visible = false;
-    this.scene.background = new Color("#1d1a17");
+    this.scene.background = new Color("#cfc8be");
     this.scene.add(this.lighting.group, this.outline);
     void this.setTime("day");
     // There is always an environment, so that shaders are not compiled first without it and then with it.
@@ -236,6 +235,8 @@ export class Stage {
     this.room?.dispose();
     this.room = createRoom(spec, floor);
     this.scene.add(this.room.group);
+    this.fitLens();
+    this.aimView();
     this.refreshPieces();
     // A change of colour leaves the camera where the person put it.
     const isSameSize =
@@ -287,7 +288,7 @@ export class Stage {
     this.measureCovered = covered;
     this.focused = null;
     const isPlan = view === "plan";
-    this.camera.fov = isPlan ? PLAN_FOV : FOV;
+    this.fitLens();
     this.camera.near = isPlan ? 2 : 0.05;
     this.camera.far = isPlan ? 200 : 60;
     this.camera.updateProjectionMatrix();
@@ -506,13 +507,17 @@ export class Stage {
     return [viewDirection(20, 34).multiplyScalar(distance).add(target), target] as [Vector3, Vector3];
   }
 
+  private fitLens() {
+    this.camera.fov = { plan: PLAN_FOV, orbit: FOV, explore: this.stand().fov }[this.view];
+  }
+
+  private stand() {
+    return standInside(this.design.room, this.camera.aspect, this.design.photo);
+  }
+
   private overview(): [Vector3, Vector3] {
-    // On narrow screens the sofa sets the framing, not the whole room.
-    const room = this.design.room.width * 0.435;
-    const halfWidth = this.camera.aspect < 1 ? Math.min(1.35, room) : room;
-    const tangent = Math.tan(MathUtils.degToRad(FOV) / 2) * this.camera.aspect;
-    const distance = MathUtils.clamp(halfWidth / tangent, 3.4, Math.max(5.1, this.design.room.depth * 0.77));
-    return [HOME.direction.clone().multiplyScalar(distance).add(HOME.target), HOME.target.clone()];
+    const { position, target } = this.stand();
+    return [position, target];
   }
 
   private closeUp({ root, item }: Model): [Vector3, Vector3] {
@@ -520,7 +525,12 @@ export class Stage {
     const isNarrow = this.camera.aspect < 1;
     const distance = Math.max(
       0.28,
-      fitDistance(sphere.radius, FOV, this.camera.aspect * (1 - this.covered), isNarrow ? 1 : 1.2),
+      fitDistance(
+        sphere.radius,
+        this.camera.fov,
+        this.camera.aspect * (1 - this.covered),
+        isNarrow ? 1 : 1.2,
+      ),
     );
     // Side walls would hide a piece seen from its own front, so the angle is relative to the room.
     const { azimuth, elevation } = findObject(item.id)?.view ?? { azimuth: 20, elevation: 14 };
@@ -563,12 +573,23 @@ export class Stage {
       controls.maxDistance = distance * 1.5;
       return;
     }
-    controls.minPolarAngle = MathUtils.degToRad(this.focused ? 20 : 62);
-    controls.maxPolarAngle = MathUtils.degToRad(this.focused ? 100 : 90);
-    controls.minAzimuthAngle = this.focused ? -Infinity : MathUtils.degToRad(-26);
-    controls.maxAzimuthAngle = this.focused ? Infinity : MathUtils.degToRad(26);
-    controls.minDistance = this.focused ? distance * 0.45 : 1.6;
-    controls.maxDistance = this.focused ? distance * 1.6 : Math.max(distance, 5.1);
+    if (this.focused) {
+      controls.minPolarAngle = MathUtils.degToRad(20);
+      controls.maxPolarAngle = MathUtils.degToRad(100);
+      controls.minAzimuthAngle = -Infinity;
+      controls.maxAzimuthAngle = Infinity;
+      controls.minDistance = distance * 0.45;
+      controls.maxDistance = distance * 1.6;
+      return;
+    }
+    // From inside, the camera never goes through a wall.
+    const { limits } = this.stand();
+    controls.minPolarAngle = Math.PI / 2 - limits.up;
+    controls.maxPolarAngle = Math.PI / 2;
+    controls.minAzimuthAngle = limits.left;
+    controls.maxAzimuthAngle = limits.right;
+    controls.minDistance = Math.min(0.8, distance);
+    controls.maxDistance = distance;
   }
 
   private get isDecorating() {
@@ -589,6 +610,7 @@ export class Stage {
     this.refiner.stillScale = 1;
     const previousAspect = this.camera.aspect;
     this.camera.aspect = width / height;
+    if (this.design) this.fitLens();
     this.aimView();
     this.invalidate();
     // Turning the phone or opening the panel changes the framing.

@@ -17,6 +17,11 @@ export const openQuickLook = async (object: Object3D) => {
   link.append(new Image());
   const url = URL.createObjectURL(new Blob([file as BlobPart], { type: "model/vnd.usdz+zip" }));
   link.href = `${url}#allowsContentScaling=0`;
+  // Chrome needs a name for the file, and iOS a link that is in the page.
+  link.download = "mueble.usdz";
+  link.hidden = true;
+  document.body.append(link);
   link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };

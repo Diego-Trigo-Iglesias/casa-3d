@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { fitDistance, halton, viewDirection } from "../src/scene/framing";
+import { fitDistance, halton, standInside, viewDirection } from "../src/scene/framing";
+import type { Vec3 } from "../src/data/objects";
+import { BACK, roomBounds } from "../src/design/placement";
 import { formatCount, formatSize } from "../src/ui/format";
 
 describe("encuadre", () => {
@@ -9,6 +11,38 @@ describe("encuadre", () => {
 
   it("no depende del ancho cuando la pantalla es apaisada", () => {
     expect(fitDistance(1, 42, 1.6)).toBeCloseTo(fitDistance(1, 42, 2.4));
+  });
+
+  it.each([
+    [5, 4.8, 2.6],
+    [12, 12, 4.5],
+    [1.8, 1.8, 2],
+    [3, 9, 2.4],
+  ])("no sale de una habitación de %d × %d × %d m, mire hacia donde mire", (width, depth, height) => {
+    const room = { width, depth, height };
+    const { left, right, back, front } = roomBounds(room);
+    const photo = { camera: [width, 1.5, back + depth * 2] as Vec3, ahead: [-0.4, 0, -1] as Vec3 };
+    for (const aspect of [0.46, 0.6, 1.33, 2.2])
+      for (const from of [undefined, photo]) {
+        const { position, target, limits, fov } = standInside(room, aspect, from);
+        const reach = position.distanceTo(target);
+        for (const turn of [limits.left, 0, limits.right]) {
+          if (turn < limits.left || turn > limits.right) continue;
+          const x = target.x + reach * Math.sin(turn);
+          expect(x).toBeGreaterThan(left);
+          expect(x).toBeLessThan(right);
+          expect(target.z + reach * Math.cos(turn)).toBeLessThan(front);
+        }
+        expect(position.z).toBeLessThan(front);
+        expect(target.y + reach * Math.sin(limits.up)).toBeLessThan(height);
+        expect(fov).toBeLessThanOrEqual(70);
+      }
+  });
+
+  it("en un móvil enseña casi toda la pared del fondo", () => {
+    const { fov, position } = standInside({ width: 4.5, depth: 4.8, height: 2.6 }, 390 / 664);
+    const seen = 2 * (position.z - BACK) * Math.tan((fov * Math.PI) / 360) * (390 / 664);
+    expect(seen).toBeGreaterThan(3.4);
   });
 
   it("mira de frente con azimut y elevación cero", () => {

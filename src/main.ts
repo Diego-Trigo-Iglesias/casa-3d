@@ -232,7 +232,7 @@ const onFile = (id: string, use: (file: File) => Promise<void>) => {
     if (file) await use(file);
   });
 };
-onFile("photo-file", async (file) => {
+const usePhoto = async (file: File) => {
   try {
     await openPhoto(file);
     startDialog.close();
@@ -240,7 +240,9 @@ onFile("photo-file", async (file) => {
     console.warn("[casa-3d] Imagen no válida", error);
     get("start-error").textContent = "No se pudo abrir esa imagen. Prueba con un archivo JPG o PNG.";
   }
-});
+};
+onFile("photo-file", usePhoto);
+onFile("camera-file", usePhoto);
 onFile("project-file", async (file) => {
   const backup = file.size < MAX_FILE_SIZE ? readFile(await file.text()) : null;
   if (!backup || !(backup.rooms.length || backup.articles.length)) {

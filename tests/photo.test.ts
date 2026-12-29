@@ -7,7 +7,7 @@ import { BACK, footprint, roomBounds } from "../src/design/placement";
 import { findCorner, findWall } from "../src/photo/corners";
 import { hitPlane, levelQuad, solveView } from "../src/photo/geometry";
 import type { Point, Quad } from "../src/photo/geometry";
-import { colorOf, findSubject } from "../src/photo/image";
+import { colorOf, findSubject, gainsOf } from "../src/photo/image";
 import {
   buildDesign as buildRoom,
   eyeOf,
@@ -251,6 +251,23 @@ const picture = (paint: (x: number, y: number) => number[]) => {
 const WHITE = [250, 250, 250];
 const isIn = (x: number, y: number, [left, top, right, bottom]: number[]) =>
   x >= left! && x < right! && y >= top! && y < bottom!;
+
+describe("color sin la luz de la foto", () => {
+  // Dim yellow light, with a window that shines as white as can be.
+  const room = picture((x, y) => (x < 40 ? [255, 255, 255] : y < 60 ? [150, 130, 95] : [110, 90, 60]));
+  const labelAt = (x: number, y: number) => (x < 40 ? "Window" : y < 60 ? "Ceiling" : "Wall");
+
+  it("deja blanco el techo aunque la foto sea oscura y amarilla", () => {
+    const [red, green, blue] = gainsOf(room, labelAt).map((gain, i) => gain * [150, 130, 95][i]!);
+    expect(Math.min(red!, green!, blue!)).toBeGreaterThan(190);
+    expect(Math.max(red!, green!, blue!) - Math.min(red!, green!, blue!)).toBeLessThan(50);
+  });
+
+  it("no se deja engañar por la ventana si no se ve el techo", () => {
+    const gains = gainsOf(room, (x) => (x < 40 ? "Window" : "Wall"));
+    expect(Math.min(...gains)).toBeGreaterThan(1.4);
+  });
+});
 
 describe("un comedor", () => {
   /** Box in the photo of something that takes this place in the room. */

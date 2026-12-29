@@ -293,7 +293,7 @@ export const createPhotoAssistant = (done: (design: Design) => void) => {
   const create = () => {
     const solved = solve();
     if (!photo || !solved) return;
-    const pixels = balance(readPixels(photo));
+    const pixels = balance(readPixels(photo), scene?.labelAt);
     const isFloor = (x: number, y: number) => {
       const hit = hitPlane(solved, [x, y], 1, 0);
       return Boolean(hit && hit[0] > 0 && hit[0] < solved.wallWidth && hit[2] > 0);
