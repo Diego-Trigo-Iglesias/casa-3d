@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- The page cannot send anything to another site, not even by mistake: photos stay here. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <title>Casa 3D - Decora tu habitación en 3D desde una foto</title>
     <meta
       name="description"
@@ -12,6 +17,8 @@
     <meta name="theme-color" content="#1d1a17" />
     <link rel="canonical" href="https://diego-trigo-iglesias.github.io/casa-3d/" />
     <link rel="icon" type="image/svg+xml" href="/casa-3d/favicon.svg" />
+    <link rel="apple-touch-icon" href="/casa-3d/icons/apple.png" />
+    <link rel="manifest" href="/casa-3d/manifest.webmanifest" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="es_ES" />
     <meta property="og:title" content="Casa 3D - Decora tu habitación en 3D" />
@@ -22,8 +29,8 @@
     <meta property="og:url" content="https://diego-trigo-iglesias.github.io/casa-3d/" />
     <meta property="og:image" content="https://diego-trigo-iglesias.github.io/casa-3d/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <script type="module" crossorigin src="/casa-3d/assets/index-BbmCCENg.js"></script>
-    <link rel="stylesheet" crossorigin href="/casa-3d/assets/index-B9hod3BS.css">
+    <script type="module" crossorigin src="/casa-3d/assets/index-DCw9Kr6K.js"></script>
+    <link rel="stylesheet" crossorigin href="/casa-3d/assets/index-DJJGfMyT.css">
   </head>
   <body data-state="loading" data-time="day">
     <canvas id="scene" aria-hidden="true"></canvas>
@@ -31,7 +38,7 @@
     <header class="top">
       <h1>Casa 3D</h1>
       <div class="top-actions">
-        <button type="button" id="open-start" class="button">Nueva</button>
+        <button type="button" id="open-start" class="button">Inicio</button>
         <button type="button" id="decorate" class="button">Decorar</button>
         <button type="button" id="time" class="button" aria-pressed="false">Noche</button>
         <a
@@ -91,6 +98,12 @@
           <label><input type="radio" name="tab" value="save" /><span>Guardar</span></label>
         </fieldset>
 
+        <details id="fit">
+          <summary id="fit-title"></summary>
+          <ul id="fit-list"></ul>
+          <p class="hint" id="fit-hint"></p>
+        </details>
+
         <div class="tab" data-tab="add" id="catalog">
           <label class="button primary">
             Artículo desde una foto
@@ -136,6 +149,26 @@
               <label class="field"><span></span> <input type="color" name="color0" /></label>
               <label class="field"><span></span> <input type="color" name="color1" /></label>
             </div>
+            <label class="field" data-for="finish"
+              >Material
+              <select name="finish"></select
+            ></label>
+            <fieldset class="fitted" id="fitted" data-for="fitted">
+              <legend>Interior, de izquierda a derecha</legend>
+              <div class="pair" id="modules"></div>
+              <div class="pair">
+                <button type="button" id="add-module" class="button">Añadir módulo</button>
+                <button type="button" id="remove-module" class="button">Quitar el último</button>
+              </div>
+              <p class="hint" id="fitted-advice"></p>
+              <label class="field"
+                >Puertas
+                <select name="doors"></select
+              ></label>
+              <label class="check"><input type="checkbox" name="isOpen" /> Ver el interior</label>
+              <p class="price">Precio orientativo <output id="fitted-price"></output></p>
+              <button type="button" id="open-quote" class="button">Presupuesto y tarifas</button>
+            </fieldset>
             <label class="field" data-for="pattern"
               >Dibujo
               <select name="pattern"></select
@@ -145,6 +178,9 @@
               Usar una foto tuya <input type="file" name="image" accept="image/*" />
             </label>
             <button type="button" id="clear-image" class="button">Quitar la foto</button>
+            <button type="button" id="open-camera" class="button" data-for="camera">
+              Verla aquí con la cámara
+            </button>
             <div class="pair">
               <button type="button" id="duplicate" class="button">Duplicar</button>
               <button type="button" id="remove" class="button">Quitar</button>
@@ -190,22 +226,40 @@
               <select name="floor"></select></label
             ><label class="field">Color del suelo <input type="color" name="ground" /></label>
           </div>
-          <label class="field"
-            >Ventana
-            <select name="window"></select
-          ></label>
         </form>
 
         <div class="tab" data-tab="save" hidden>
-          <p class="hint">La habitación se guarda sola en este navegador.</p>
-          <button type="button" id="snapshot" class="button primary">Descargar imagen</button>
-          <button type="button" id="export" class="button">Exportar proyecto</button>
-          <p class="hint">Con el proyecto exportado puedes seguir en otro equipo: ábrelo desde «Nueva».</p>
+          <label class="field">
+            Nombre <input type="text" id="room-name" maxlength="60" autocomplete="off" />
+          </label>
+          <p class="hint">Los cambios se guardan solos en este navegador.</p>
+          <p class="hint" id="storage-warning" hidden>
+            Este navegador puede borrarlos si pasas días sin entrar. Instala la página o descarga una copia.
+          </p>
+          <button type="button" id="share" class="button primary">Compartir enlace</button>
+          <button type="button" id="open-compare" class="button" hidden>Antes y después</button>
+          <button type="button" id="snapshot" class="button">Descargar imagen</button>
+          <button type="button" id="export-glb" class="button">Descargar en 3D (GLB)</button>
+          <p class="hint">
+            Quien abra el enlace verá una copia de la habitación, sin tus fotos. El archivo 3D se abre en
+            Blender y otros programas.
+          </p>
+          <button type="button" id="export" class="button">Descargar esta habitación</button>
+          <button type="button" id="export-all" class="button">Copia de todo</button>
+          <p class="hint">
+            Con estos archivos puedes seguir en otro equipo. Ábrelos desde «Inicio». La copia lleva todas tus
+            habitaciones y artículos.
+          </p>
         </div>
       </section>
 
       <nav class="objects" aria-label="Objetos de la habitación"><ul id="objects"></ul></nav>
     </main>
+
+    <div id="camera-view" hidden>
+      <p>Mueve el móvil hasta que aparezca un círculo en el suelo y toca para poner la pieza.</p>
+      <button type="button" id="camera-close" class="button">Salir</button>
+    </div>
 
     <dialog id="start" aria-labelledby="start-title">
       <h2 id="start-title">Tu habitación en 3D</h2>
@@ -217,8 +271,12 @@
         <button type="button" id="start-empty" class="button">Empezar vacía</button>
         <button type="button" id="start-salon" class="button">Salón de ejemplo</button>
       </div>
+      <section id="rooms" aria-labelledby="rooms-title" hidden>
+        <h3 id="rooms-title">Mis habitaciones</h3>
+        <ul id="rooms-list"></ul>
+      </section>
       <label class="button">
-        Abrir un proyecto
+        Abrir un archivo
         <input type="file" id="project-file" accept="application/json,.json" class="visually-hidden" />
       </label>
       <p class="hint">
@@ -226,10 +284,8 @@
       </p>
       <p class="hint">
         © 2026 Diego Trigo Iglesias. Todos los derechos reservados.
+        <a href="legal.html" target="_blank" rel="noopener">Aviso legal y privacidad</a> ·
         <a href="third-party.txt" target="_blank" rel="noopener">Material de terceros</a>
-      </p>
-      <p class="hint" id="start-warning" hidden>
-        Sustituye a la habitación actual. Expórtala antes si quieres conservarla.
       </p>
       <p class="error" id="start-error" role="alert"></p>
       <form method="dialog"><button class="button quiet" id="start-close">Cerrar</button></form>
@@ -305,6 +361,49 @@
           <button type="button" class="button" id="item-cancel">Cancelar</button>
           <button type="submit" class="button primary">Añadir</button>
         </div>
+      </form>
+    </dialog>
+
+    <dialog id="compare" class="wide" aria-labelledby="compare-title">
+      <h2 id="compare-title">Antes y después</h2>
+      <div id="compare-view">
+        <img id="compare-after" alt="La habitación en 3D desde el mismo sitio" />
+        <img id="compare-before" alt="La foto original" />
+      </div>
+      <label class="field">
+        Foto y habitación <input type="range" id="compare-slider" min="0" max="100" value="50" />
+      </label>
+      <form method="dialog"><button class="button">Cerrar</button></form>
+    </dialog>
+
+    <dialog id="quote" class="wide" aria-labelledby="quote-title">
+      <h2 id="quote-title"></h2>
+      <p class="hint" id="quote-date"></p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Concepto</th>
+            <th scope="col">Cantidad</th>
+            <th scope="col">Precio</th>
+            <th scope="col">Importe</th>
+          </tr>
+        </thead>
+        <tbody id="quote-lines"></tbody>
+        <tfoot id="quote-totals"></tfoot>
+      </table>
+      <p class="hint">
+        Cálculo orientativo con las tarifas indicadas. No es una oferta: hace falta medir en casa y que el
+        taller confirme el precio.
+      </p>
+      <details class="screen-only">
+        <summary>Tarifas</summary>
+        <p class="hint">Las de inicio son un ejemplo. Pon las de tu taller: se guardan en este navegador.</p>
+        <form id="rates" class="rates"></form>
+        <button type="button" id="reset-rates" class="button quiet">Volver a las de ejemplo</button>
+      </details>
+      <form method="dialog" class="pair screen-only">
+        <button type="button" id="print-quote" class="button primary">Imprimir o guardar en PDF</button>
+        <button class="button">Cerrar</button>
       </form>
     </dialog>
 
