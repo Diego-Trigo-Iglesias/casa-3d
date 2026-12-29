@@ -29,204 +29,231 @@
     <meta property="og:url" content="https://diego-trigo-iglesias.github.io/casa-3d/" />
     <meta property="og:image" content="https://diego-trigo-iglesias.github.io/casa-3d/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <script type="module" crossorigin src="/casa-3d/assets/index-DCw9Kr6K.js"></script>
-    <link rel="stylesheet" crossorigin href="/casa-3d/assets/index-DJJGfMyT.css">
+    <script type="module" crossorigin src="/casa-3d/assets/index-mEZCZI1l.js"></script>
+    <link rel="stylesheet" crossorigin href="/casa-3d/assets/index-C3BC4EGR.css">
   </head>
-  <body data-state="loading" data-time="day">
+  <body data-state="loading" data-time="day" data-view="explore">
     <canvas id="scene" aria-hidden="true"></canvas>
+
+    <svg hidden>
+      <defs>
+        <symbol id="i-home" viewBox="0 0 24 24">
+          <path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9M10 19v-5h4v5" />
+        </symbol>
+        <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 5 4.5 9l4 4M5 9h9a5 5 0 0 1 0 10h-4" /></symbol>
+        <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15.5 5 4 4-4 4M19 9h-9a5 5 0 0 0 0 10h4" /></symbol>
+        <symbol id="i-night" viewBox="0 0 24 24">
+          <path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z" />
+        </symbol>
+        <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+        <symbol id="i-paint" viewBox="0 0 24 24">
+          <path d="M5 4.5h12v5H5zM17 7h2.5v5.5H12V15M10.5 15h3v5h-3z" />
+        </symbol>
+        <symbol id="i-sofa" viewBox="0 0 24 24">
+          <path
+            d="M6 11V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M4 11.5a1.8 1.8 0 0 1 3.5.5v2h9v-2a1.8 1.8 0 0 1 3.5-.5V18H4zM6 18v1.5M18 18v1.5"
+          />
+        </symbol>
+        <symbol id="i-share" viewBox="0 0 24 24">
+          <path d="M12 15V4.5M8.5 8 12 4.5 15.5 8M7 11.5H5.5V20h13v-8.5H17" />
+        </symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11" /></symbol>
+        <symbol id="i-turn" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19.5 4v4h-4" /></symbol>
+        <symbol id="i-zoom" viewBox="0 0 24 24">
+          <path d="M10.5 5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11ZM14.7 14.7 19.5 19.5M10.5 8v5M8 10.5h5" />
+        </symbol>
+        <symbol id="i-phone" viewBox="0 0 24 24">
+          <path d="M7.5 3.5h9v17h-9zM12 8l3 1.7v3.4L12 14.8l-3-1.7V9.7zM9 9.7l3 1.7 3-1.7M12 11.4v3.4" />
+        </symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h10.5v10.5H9zM15 9V4.5H4.5V15H9" /></symbol>
+        <symbol id="i-remove" viewBox="0 0 24 24">
+          <path d="M5 7.5h14M9.5 7.5v-2h5v2M7 7.5l.8 12h8.4l.8-12M10.5 11v5M13.5 11v5" />
+        </symbol>
+      </defs>
+    </svg>
 
     <header class="top">
       <h1>Casa 3D</h1>
+      <button type="button" id="open-start" class="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-home" /></svg>Inicio
+      </button>
+      <fieldset class="segments" id="views">
+        <legend>Vista</legend>
+        <label><input type="radio" name="view" value="explore" checked /><span>Dentro</span></label>
+        <label><input type="radio" name="view" value="orbit" /><span>Desde fuera</span></label>
+        <label><input type="radio" name="view" value="plan" /><span>Plano</span></label>
+      </fieldset>
       <div class="top-actions">
-        <button type="button" id="open-start" class="button">Inicio</button>
-        <button type="button" id="decorate" class="button">Decorar</button>
-        <button type="button" id="time" class="button" aria-pressed="false">Noche</button>
-        <a
-          class="button source"
-          href="https://github.com/Diego-Trigo-Iglesias/casa-3d"
-          target="_blank"
-          rel="noopener noreferrer"
-          >Código</a
+        <button type="button" id="undo" class="button square" aria-label="Deshacer" title="Deshacer">
+          <svg class="icon" aria-hidden="true"><use href="#i-undo" /></svg>
+        </button>
+        <button type="button" id="redo" class="button square" aria-label="Rehacer" title="Rehacer">
+          <svg class="icon" aria-hidden="true"><use href="#i-redo" /></svg>
+        </button>
+        <button
+          type="button"
+          id="time"
+          class="button square"
+          aria-pressed="false"
+          aria-label="Ver de noche"
+          title="Ver de noche"
         >
+          <svg class="icon" aria-hidden="true"><use href="#i-night" /></svg>
+        </button>
       </div>
     </header>
 
     <main>
-      <section class="panel" id="panel" aria-labelledby="panel-name" tabindex="-1" hidden>
+      <nav class="dock" aria-label="Decorar">
+        <button type="button" data-panel="add" aria-controls="editor" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-add" /></svg>Añadir
+        </button>
+        <button type="button" data-panel="room" aria-controls="editor" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-paint" /></svg>Paredes y suelo
+        </button>
+        <button type="button" data-panel="pieces" aria-controls="editor" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-sofa" /></svg>Mis muebles<span
+            id="fit-count"
+            class="count"
+            hidden
+          ></span>
+        </button>
+        <button type="button" data-panel="save" aria-controls="editor" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-share" /></svg>Guardar
+        </button>
+      </nav>
+
+      <section class="panel" id="editor" aria-labelledby="editor-title" tabindex="-1" hidden>
         <div class="panel-head">
-          <h2 id="panel-name"></h2>
-          <button type="button" id="close" class="button" aria-label="Volver a la habitación">Cerrar</button>
+          <h2 id="editor-title"></h2>
+          <button type="button" id="close" class="button square" aria-label="Cerrar" title="Cerrar">
+            <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+          </button>
         </div>
-        <p id="panel-description"></p>
-        <dl>
-          <div>
-            <dt>Medidas</dt>
-            <dd id="panel-size"></dd>
-          </div>
-          <div>
-            <dt>Triángulos</dt>
-            <dd id="panel-triangles"></dd>
-          </div>
-          <div>
-            <dt>Modelo</dt>
-            <dd><a id="panel-author" target="_blank" rel="noopener noreferrer"></a></dd>
-          </div>
-        </dl>
-        <fieldset class="segments">
-          <legend>Superficie</legend>
-          <label><input type="radio" name="surface" value="texture" checked /><span>Textura</span></label>
-          <label><input type="radio" name="surface" value="clay" /><span>Arcilla</span></label>
-          <label><input type="radio" name="surface" value="wireframe" /><span>Malla</span></label>
-        </fieldset>
-        <div class="pair">
-          <button type="button" id="previous" class="button">Anterior</button>
-          <button type="button" id="next" class="button">Siguiente</button>
-        </div>
-      </section>
 
-      <section class="panel editor" id="editor" aria-label="Decorar" hidden>
-        <div class="editor-tools">
-          <button type="button" id="undo" class="button">Deshacer</button>
-          <button type="button" id="redo" class="button">Rehacer</button>
-          <button type="button" id="plan" class="button" aria-pressed="false">Plano</button>
-        </div>
-        <fieldset class="segments">
-          <legend>Sección</legend>
-          <label><input type="radio" name="tab" value="add" checked /><span>Añadir</span></label>
-          <label><input type="radio" name="tab" value="piece" /><span>Pieza</span></label>
-          <label><input type="radio" name="tab" value="room" /><span>Habitación</span></label>
-          <label><input type="radio" name="tab" value="save" /><span>Guardar</span></label>
-        </fieldset>
-
-        <details id="fit">
-          <summary id="fit-title"></summary>
-          <ul id="fit-list"></ul>
-          <p class="hint" id="fit-hint"></p>
-        </details>
-
-        <div class="tab" data-tab="add" id="catalog">
-          <label class="button primary">
-            Artículo desde una foto
-            <input type="file" id="item-file" accept="image/*" class="visually-hidden" />
-          </label>
+        <div class="tab" data-tab="add" id="catalog" hidden>
           <label class="field"
-            >Buscar <input type="search" id="search" placeholder="Sofá, cocina, lámpara…" autocomplete="off"
+            ><span class="visually-hidden">Buscar</span>
+            <input type="search" id="search" placeholder="Busca: sofá, cuadro, cebra…" autocomplete="off"
           /></label>
+          <div class="chips" id="categories" role="group" aria-label="Tipo de mueble"></div>
           <p class="hint" id="search-empty" role="status"></p>
-          <section id="articles" aria-labelledby="articles-title" hidden>
+          <section class="catalog-group" id="articles" aria-labelledby="articles-title" hidden>
             <h3 id="articles-title">Mis artículos</h3>
             <div class="catalog-list" id="articles-list"></div>
           </section>
+          <div id="catalog-groups"></div>
+          <label class="button">
+            Crear uno desde una foto
+            <input type="file" id="item-file" accept="image/*" class="visually-hidden" />
+          </label>
         </div>
 
         <form class="tab" data-tab="piece" id="piece" hidden>
-          <label class="field"
-            >Pieza
-            <select name="uid"></select
-          ></label>
-          <p class="hint" id="piece-hint">Elige una pieza de la lista o tócala en la habitación.</p>
-          <div class="tab" id="piece-fields">
-            <p class="hint">
-              Arrástrala para moverla.
-              <span class="keys">También con las flechas; R la gira y Supr la quita.</span>
-            </p>
+          <div class="actions-row">
+            <button type="button" id="turn" data-for="yaw">
+              <svg class="icon" aria-hidden="true"><use href="#i-turn" /></svg>Girar
+            </button>
+            <button type="button" id="zoom" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-zoom" /></svg>Acercar
+            </button>
+            <button type="button" id="open-camera" data-for="camera">
+              <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg>En mi casa
+            </button>
+            <button type="button" id="duplicate">
+              <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>Duplicar
+            </button>
+            <button type="button" id="remove">
+              <svg class="icon" aria-hidden="true"><use href="#i-remove" /></svg>Quitar
+            </button>
+          </div>
+          <fieldset class="segments" id="parts">
+            <legend>Qué cambiar</legend>
+            <label data-for="look"
+              ><input type="radio" name="part" value="look" checked /><span>Aspecto</span></label
+            >
+            <label data-for="fitted"
+              ><input type="radio" name="part" value="fitted" /><span>Interior</span></label
+            >
+            <label><input type="radio" name="part" value="size" /><span>Medidas</span></label>
+            <label><input type="radio" name="part" value="swap" /><span>Cambiar</span></label>
+          </fieldset>
+
+          <div class="tab" data-part="look">
+            <div class="look" id="look-color"></div>
+            <div class="look" id="look-finish"></div>
+            <div class="look" id="look-pattern"></div>
+            <div class="look" id="look-ink"></div>
+            <div class="look" id="look-second"></div>
+            <label class="check" data-for="round"><input type="checkbox" name="round" /> Redonda</label>
+            <div class="pair" data-for="image">
+              <label class="button">
+                Poner una foto mía
+                <input type="file" name="image" accept="image/*" class="visually-hidden" />
+              </label>
+              <button type="button" id="clear-image" class="button">Quitar la foto</button>
+            </div>
+          </div>
+
+          <fieldset class="tab fitted" data-part="fitted" id="fitted">
+            <legend>Interior, de izquierda a derecha</legend>
+            <div class="pair" id="modules"></div>
+            <div class="pair">
+              <button type="button" id="add-module" class="button">Añadir módulo</button>
+              <button type="button" id="remove-module" class="button">Quitar el último</button>
+            </div>
+            <p class="hint" id="fitted-advice"></p>
             <label class="field"
-              >Cambiar por
-              <select name="id"></select
+              >Puertas
+              <select name="doors"></select
             ></label>
-            <label class="field" data-for="yaw">
-              Giro <output></output><input type="range" name="yaw" min="0" max="355" step="5" />
-            </label>
-            <label class="field" data-for="scale">
-              Tamaño <output></output><input type="range" name="scale" min="50" max="160" step="5" />
-            </label>
+            <label class="check"><input type="checkbox" name="isOpen" /> Ver el interior</label>
+            <p class="price">Precio orientativo <output id="fitted-price"></output></p>
+            <button type="button" id="open-quote" class="button">Presupuesto y tarifas</button>
+          </fieldset>
+
+          <div class="tab" data-part="size">
             <div class="measures" data-for="size">
               <label class="field">Ancho (cm) <input type="number" name="width" /></label>
               <label class="field">Alto (cm) <input type="number" name="height" /></label>
               <label class="field">Fondo (cm) <input type="number" name="depth" /></label>
             </div>
-            <div class="pair" data-for="colors">
-              <label class="field"><span></span> <input type="color" name="color0" /></label>
-              <label class="field"><span></span> <input type="color" name="color1" /></label>
-            </div>
-            <label class="field" data-for="finish"
-              >Material
-              <select name="finish"></select
-            ></label>
-            <fieldset class="fitted" id="fitted" data-for="fitted">
-              <legend>Interior, de izquierda a derecha</legend>
-              <div class="pair" id="modules"></div>
-              <div class="pair">
-                <button type="button" id="add-module" class="button">Añadir módulo</button>
-                <button type="button" id="remove-module" class="button">Quitar el último</button>
-              </div>
-              <p class="hint" id="fitted-advice"></p>
-              <label class="field"
-                >Puertas
-                <select name="doors"></select
-              ></label>
-              <label class="check"><input type="checkbox" name="isOpen" /> Ver el interior</label>
-              <p class="price">Precio orientativo <output id="fitted-price"></output></p>
-              <button type="button" id="open-quote" class="button">Presupuesto y tarifas</button>
-            </fieldset>
-            <label class="field" data-for="pattern"
-              >Dibujo
-              <select name="pattern"></select
-            ></label>
-            <label class="check" data-for="pattern"><input type="checkbox" name="round" /> Redonda</label>
-            <label class="field" data-for="image">
-              Usar una foto tuya <input type="file" name="image" accept="image/*" />
+            <label class="field" data-for="scale">
+              Tamaño <output></output><input type="range" name="scale" min="50" max="160" step="5" />
             </label>
-            <button type="button" id="clear-image" class="button">Quitar la foto</button>
-            <button type="button" id="open-camera" class="button" data-for="camera">
-              Verla aquí con la cámara
-            </button>
-            <div class="pair">
-              <button type="button" id="duplicate" class="button">Duplicar</button>
-              <button type="button" id="remove" class="button">Quitar</button>
-            </div>
+            <label class="field" data-for="yaw">
+              Giro <output></output><input type="range" name="yaw" min="0" max="355" step="5" />
+            </label>
           </div>
+
+          <div class="catalog-list" data-part="swap" id="swaps"></div>
+          <p class="hint">
+            Arrástralo en la habitación para moverlo.
+            <span class="keys">También con las flechas; R lo gira y Supr lo quita.</span>
+          </p>
         </form>
 
         <form class="tab" data-tab="room" id="room" hidden>
-          <div class="measures">
+          <fieldset class="chips" id="surfaces">
+            <legend class="visually-hidden">Qué cambiar</legend>
+          </fieldset>
+          <div class="tab" id="surface-look">
+            <div class="look" id="room-color"></div>
+            <div class="look" id="room-finish"></div>
+            <div class="look" id="room-ink"></div>
+            <button type="button" id="paint-all" class="button">Poner igual en todas las paredes</button>
+          </div>
+          <div class="measures" id="surface-size">
             <label class="field">Ancho (m) <input type="number" name="width" step="0.05" required /></label>
             <label class="field">Fondo (m) <input type="number" name="depth" step="0.05" required /></label>
             <label class="field">Alto (m) <input type="number" name="height" step="0.05" required /></label>
           </div>
-          <fieldset class="walls">
-            <legend>Paredes</legend>
-            <div class="pair">
-              <label class="field">Fondo <input type="color" name="wall-back" /></label>
-              <label class="field"
-                >Acabado
-                <select name="cover-back" aria-label="Acabado de la pared del fondo"></select
-              ></label>
-              <label class="field">Frente <input type="color" name="wall-front" /></label>
-              <label class="field"
-                >Acabado
-                <select name="cover-front" aria-label="Acabado de la pared del frente"></select
-              ></label>
-              <label class="field">Izquierda <input type="color" name="wall-left" /></label>
-              <label class="field"
-                >Acabado
-                <select name="cover-left" aria-label="Acabado de la pared izquierda"></select
-              ></label>
-              <label class="field">Derecha <input type="color" name="wall-right" /></label>
-              <label class="field"
-                >Acabado
-                <select name="cover-right" aria-label="Acabado de la pared derecha"></select
-              ></label>
-            </div>
-            <button type="button" id="paint-all" class="button">Todas como la del fondo</button>
-          </fieldset>
-          <div class="pair">
-            <label class="field"
-              >Suelo
-              <select name="floor"></select></label
-            ><label class="field">Color del suelo <input type="color" name="ground" /></label>
-          </div>
         </form>
+
+        <div class="tab" data-tab="pieces" hidden>
+          <p class="hint" id="fit-hint"></p>
+          <ul class="pieces" id="pieces-list"></ul>
+        </div>
 
         <div class="tab" data-tab="save" hidden>
           <label class="field">
@@ -239,21 +266,21 @@
           <button type="button" id="share" class="button primary">Compartir enlace</button>
           <button type="button" id="open-compare" class="button" hidden>Antes y después</button>
           <button type="button" id="snapshot" class="button">Descargar imagen</button>
-          <button type="button" id="export-glb" class="button">Descargar en 3D (GLB)</button>
-          <p class="hint">
-            Quien abra el enlace verá una copia de la habitación, sin tus fotos. El archivo 3D se abre en
-            Blender y otros programas.
-          </p>
-          <button type="button" id="export" class="button">Descargar esta habitación</button>
-          <button type="button" id="export-all" class="button">Copia de todo</button>
-          <p class="hint">
-            Con estos archivos puedes seguir en otro equipo. Ábrelos desde «Inicio». La copia lleva todas tus
-            habitaciones y artículos.
-          </p>
+          <p class="hint">Quien abra el enlace verá una copia de la habitación, sin tus fotos.</p>
+          <details>
+            <summary>Más formas de guardar</summary>
+            <div class="tab">
+              <button type="button" id="export-glb" class="button">Descargar en 3D (GLB)</button>
+              <button type="button" id="export" class="button">Descargar esta habitación</button>
+              <button type="button" id="export-all" class="button">Copia de todo</button>
+              <p class="hint">
+                El archivo 3D se abre en Blender y otros programas. Los otros dos sirven para seguir en otro
+                equipo: ábrelos desde «Inicio». La copia lleva todas tus habitaciones y artículos.
+              </p>
+            </div>
+          </details>
         </div>
       </section>
-
-      <nav class="objects" aria-label="Objetos de la habitación"><ul id="objects"></ul></nav>
     </main>
 
     <div id="camera-view" hidden>
@@ -264,6 +291,10 @@
     <dialog id="start" aria-labelledby="start-title">
       <h2 id="start-title">Tu habitación en 3D</h2>
       <p>Sube una foto y prueba muebles, alfombras y colores antes de comprar.</p>
+      <label class="button primary" id="take-photo">
+        Hacer una foto
+        <input type="file" id="camera-file" accept="image/*" capture="environment" class="visually-hidden" />
+      </label>
       <label class="button primary">
         Subir una foto <input type="file" id="photo-file" accept="image/*" class="visually-hidden" />
       </label>
@@ -285,7 +316,10 @@
       <p class="hint">
         © 2026 Diego Trigo Iglesias. Todos los derechos reservados.
         <a href="legal.html" target="_blank" rel="noopener">Aviso legal y privacidad</a> ·
-        <a href="third-party.txt" target="_blank" rel="noopener">Material de terceros</a>
+        <a href="third-party.txt" target="_blank" rel="noopener">Material de terceros</a> ·
+        <a href="https://github.com/Diego-Trigo-Iglesias/casa-3d" target="_blank" rel="noopener noreferrer"
+          >Código</a
+        >
       </p>
       <p class="error" id="start-error" role="alert"></p>
       <form method="dialog"><button class="button quiet" id="start-close">Cerrar</button></form>

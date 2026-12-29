@@ -1,6 +1,6 @@
-const FILES = ["assets/index-DCw9Kr6K.js","assets/ar-0D1Kra_s.js","assets/share-BiXafV50.js","assets/detector.worker-DZ5J8KAs.js","assets/index-DJJGfMyT.css","assets/ort-wasm-simd-threaded-qh98TCA_.wasm"];
-const PAGE_VERSION = "37b1f2c0851c";
-const EXTRAS_VERSION = "39c7882b9f03";
+const FILES = ["assets/index-mEZCZI1l.js","assets/ar-DD3yIBOi.js","assets/share-Cm_-dYoY.js","assets/detector.worker-DZ5J8KAs.js","assets/index-C3BC4EGR.css","assets/ort-wasm-simd-threaded-qh98TCA_.wasm"];
+const PAGE_VERSION = "52aaf5112e46";
+const EXTRAS_VERSION = "d015f4148a95";
 /* global FILES, PAGE_VERSION, EXTRAS_VERSION */
 /**
  * Keeps the page to work without connection. The build writes above the files and their versions.
