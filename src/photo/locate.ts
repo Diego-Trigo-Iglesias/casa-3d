@@ -2,7 +2,7 @@ import { findPiece, kindOf } from "../data/objects";
 import type { CustomObject, Vec3 } from "../data/objects";
 import { createItem, sizeOf } from "../design/design";
 import type { Item, RoomSpec } from "../design/design";
-import { BACK, footprint, roomBounds } from "../design/placement";
+import { BACK, footprint, roomBounds, WALL_PULL } from "../design/placement";
 import { hitPlane } from "./geometry";
 import type { PhotoView, Point } from "./geometry";
 
@@ -107,26 +107,6 @@ const isInWay = (item: Item, other: Item) => {
 const clashes = (item: Item, taken: Item[]) =>
   taken.reduce((sum, other) => sum + (isInWay(item, other) ? clash(item, other, gapOf(item, other)) : 0), 0);
 
-/** How much each kind of furniture asks to have its back against a wall. */
-const WALL_PULL: Record<string, number> = {
-  sofa: 0.12,
-  armchair: 0.03,
-  bed: 0.2,
-  nightstand: 0.2,
-  bookcase: 0.3,
-  drawers: 0.3,
-  sideboard: 0.3,
-  "cube-shelf": 0.3,
-  wardrobe: 0.35,
-  "kitchen-unit": 0.35,
-  cooker: 0.35,
-  fridge: 0.35,
-  "washing-machine": 0.35,
-  toilet: 0.35,
-  washbasin: 0.35,
-  bathtub: 0.3,
-  shower: 0.3,
-};
 /** Looking into the room is the usual; nobody sees a wardrobe from behind. */
 const TURN_COST: Record<number, number> = { 0: 0, 90: 0.05, 270: 0.05, 180: 0.15 };
 /** Closer than this to its wall, it was against it. */

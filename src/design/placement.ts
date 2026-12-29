@@ -1,4 +1,4 @@
-import { findPiece } from "../data/objects";
+import { findPiece, kindOf } from "../data/objects";
 import type { Vec3 } from "../data/objects";
 import { sizeOf } from "./design";
 import type { Design, Item, RoomSpec } from "./design";
@@ -97,6 +97,29 @@ export const settle = (item: Item, room: RoomSpec): Item => {
   };
 };
 
+/** How much each kind of furniture asks to have its back against a wall. */
+export const WALL_PULL: Record<string, number> = {
+  sofa: 0.12,
+  armchair: 0.03,
+  bed: 0.2,
+  nightstand: 0.2,
+  bookcase: 0.3,
+  drawers: 0.3,
+  sideboard: 0.3,
+  "cube-shelf": 0.3,
+  wardrobe: 0.35,
+  "kitchen-unit": 0.35,
+  cooker: 0.35,
+  fridge: 0.35,
+  "washing-machine": 0.35,
+  toilet: 0.35,
+  washbasin: 0.35,
+  bathtub: 0.3,
+  shower: 0.3,
+};
+/** From this pull on, nobody leaves it in the middle of the room. */
+const AT_WALL = 0.2;
+
 /** Rugs do not get in the way of furniture. */
 const isObstacle = (item: Item) => mountOf(item) === "floor" && sizeOf(item)[1] > 0.05;
 
@@ -104,13 +127,14 @@ const isObstacle = (item: Item) => mountOf(item) === "floor" && sizeOf(item)[1] 
 export const settleInGap = (item: Item, { room, items }: Design): Item => {
   const wanted = settle(item, room);
   const isHung = mountOf(item) === "wall";
+  const isBacked = (WALL_PULL[kindOf(item.id)] ?? 0) >= AT_WALL;
   if (!isHung && !isObstacle(item)) return wanted;
   // Curtains go in front of a window.
   const isPair = (other: Item) =>
     [item, other].some(({ id }) => id === "curtain") &&
     [item, other].some(({ id }) => findPiece(id)!.opening === "glass");
   const rivals = items.filter(
-    (other) => isObstacle(other) || (isHung && mountOf(other) === "wall" && !isPair(other)),
+    (other) => isObstacle(other) || ((isHung || isBacked) && mountOf(other) === "wall" && !isPair(other)),
   );
   // On the walls the height also counts: a shelf fits above a sofa, but not across a wardrobe.
   const isFree = (spot: Item) =>
@@ -122,7 +146,7 @@ export const settleInGap = (item: Item, { room, items }: Design): Item => {
       return (
         Math.abs(x - otherX) >= half.x + taken.x ||
         Math.abs(z - otherZ) >= half.z + taken.z ||
-        (isHung && isApart)
+        ((isHung || mountOf(other) === "wall") && isApart)
       );
     });
   const { left, right, back, front } = roomBounds(room);
@@ -135,7 +159,20 @@ export const settleInGap = (item: Item, { room, items }: Design): Item => {
     }
   const distance = ({ position: [x, , z] }: Item) =>
     Math.hypot(x - wanted.position[0], z - wanted.position[2]);
-  return spots.sort((a, b) => distance(a) - distance(b)).find(isFree) ?? wanted;
+  const closest = (places: Item[]) => places.sort((a, b) => distance(a) - distance(b)).find(isFree);
+  const [width, , deep] = sizeOf(item);
+  const backed: Item[] = [];
+  if (isBacked) {
+    // Against a wall, looking into the room. Not the front one: the room is seen from there.
+    for (let x = left + width / 2; x <= right - width / 2 + 0.001; x += 0.1)
+      backed.push({ ...wanted, yaw: 0, position: [x, 0, back + deep / 2] });
+    for (let z = back + width / 2; z <= front - width / 2 + 0.001; z += 0.1)
+      backed.push(
+        { ...wanted, yaw: 90, position: [left + deep / 2, 0, z] },
+        { ...wanted, yaw: 270, position: [right - deep / 2, 0, z] },
+      );
+  }
+  return closest(backed) ?? closest(spots) ?? wanted;
 };
 
 /** Point of the room in the axes of a piece. */

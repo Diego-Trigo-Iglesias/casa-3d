@@ -8,7 +8,7 @@ const LINEN = "#f3efe8";
 const bed =
   (isPadded = false): Builder =>
   (workshop) => {
-    const { size, colors, box, soft } = workshop;
+    const { size, colors, main, box, soft } = workshop;
     const [width, height, depth] = size;
     const frame = (isPadded ? cloth : wood)(colors[1]!);
     const linen = cloth(LINEN);
@@ -36,12 +36,7 @@ const bed =
     legs(workshop, base - 0.18, 0.06, isPadded ? wood(DARK_WOOD) : frame);
     soft([width - 0.04, mattress, length - 0.04], [0, base + mattress / 2, headboard / 2], linen, 0.06);
     const covered = length * 0.68;
-    soft(
-      [width + 0.02, 0.24, covered],
-      [0, top - 0.07, depth / 2 - covered / 2 - 0.005],
-      cloth(colors[0]!),
-      0.045,
-    );
+    soft([width + 0.02, 0.24, covered], [0, top - 0.07, depth / 2 - covered / 2 - 0.005], main, 0.045);
     soft([width + 0.028, 0.246, 0.26], [0, top - 0.064, depth / 2 - covered + 0.1], linen, 0.045);
     const pillows = width > 1.2 ? 2 : 1;
     for (let i = 0; i < pillows; i++) {
@@ -52,11 +47,11 @@ const bed =
   };
 
 /** Mattress with its cover and a pillow at the back. `top`: height of the frame that holds it. */
-const makeBed = ({ size: [width, , depth], colors, soft }: Workshop, top: number) => {
+const makeBed = ({ size: [width, , depth], main, soft }: Workshop, top: number) => {
   const linen = cloth(LINEN);
   const [wide, long] = [width - 0.12, depth - 0.12];
   soft([wide, 0.14, long], [0, top + 0.07, 0], linen, 0.05);
-  soft([wide + 0.012, 0.13, long * 0.66], [0, top + 0.09, long * 0.17], cloth(colors[0]!), 0.045);
+  soft([wide + 0.012, 0.13, long * 0.66], [0, top + 0.09, long * 0.17], main, 0.045);
   soft([wide * 0.7, 0.1, 0.3], [0, top + 0.17, -long / 2 + 0.22], linen, 0.05, [0.2, 0, 0]);
 };
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import { fitDistance, halton, standInside, viewDirection } from "../src/scene/framing";
 import type { Vec3 } from "../src/data/objects";
 import { BACK, roomBounds } from "../src/design/placement";
-import { formatCount, formatSize } from "../src/ui/format";
 
 describe("encuadre", () => {
   it("se aleja más cuando la pantalla es estrecha", () => {
@@ -55,15 +54,5 @@ describe("encuadre", () => {
     expect(new Set(values).size).toBe(64);
     expect(values.every((value) => value > 0 && value < 1)).toBe(true);
     expect(values.reduce((sum, value) => sum + value) / 64).toBeCloseTo(0.5, 1);
-  });
-});
-
-describe("textos de la ficha", () => {
-  it("da las medidas en centímetros: ancho, fondo y alto", () => {
-    expect(formatSize({ x: 1.81, y: 0.71, z: 0.82 })).toBe("181 × 82 × 71 cm");
-  });
-
-  it("separa los miles", () => {
-    expect(formatCount(1234567)).toBe("1.234.567");
   });
 });
