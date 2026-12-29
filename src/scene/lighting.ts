@@ -2,6 +2,7 @@ import {
   Color,
   DirectionalLight,
   Group,
+  MathUtils,
   Mesh,
   MeshBasicMaterial,
   SphereGeometry,
@@ -10,7 +11,8 @@ import {
 } from "three";
 import { halton } from "./framing";
 import { BACK, roomBounds } from "../design/placement";
-import type { RoomSpec } from "../design/design";
+import { glassArea, isWindow } from "../design/openings";
+import type { Design } from "../design/design";
 import type { Light } from "../data/objects";
 import type { Room } from "./room";
 
@@ -22,27 +24,27 @@ interface Mood {
   lamps: number;
   /** Radiance of the soft light that fills the room. */
   ambient: [color: string, intensity: number];
-  /** Weight of the light probe while moving, and while refining (when `ambient` also adds light). */
-  probe: [moving: number, refining: number];
+  /** Weight of the bounced light while moving, and while refining (when `ambient` also adds light). */
+  bounce: [moving: number, refining: number];
   exposure: number;
 }
 
 const MOODS: Record<TimeOfDay, Mood> = {
   day: {
-    sky: ["#dcebff", 9],
-    sun: ["#ffe9cf", 11],
+    sky: ["#e6f0ff", 7],
+    sun: ["#fff1e0", 9],
     lamps: 0,
     ambient: ["#f3f1ee", 0.42],
-    probe: [1.9, 1.05],
-    exposure: 1.75,
+    bounce: [1.9, 1.05],
+    exposure: 1.5,
   },
   night: {
     sky: ["#101a2e", 0.6],
     sun: ["#8fb0ff", 0.25],
     lamps: 1,
-    ambient: ["#ffd2a6", 0.05],
-    probe: [1.5, 1],
-    exposure: 1.25,
+    ambient: ["#fff0e2", 0.05],
+    bounce: [1.5, 1],
+    exposure: 2.3,
   },
 };
 
@@ -51,6 +53,8 @@ const SUN_TARGET = new Vector3(2.8, 0, 0);
 const SUN_DIRECTION = new Vector3(-5, 4.3, 1.1).normalize();
 const SUN_DISTANCE = 9;
 const UP = new Vector3(0, 1, 0);
+/** Square metres of the window that the light was adjusted for. */
+const REFERENCE_GLASS = 2.88;
 /** Room that the shadow maps were adjusted for. */
 const REFERENCE_DIAGONAL = Math.hypot(5.4, 6.6);
 /**
@@ -93,7 +97,7 @@ export const createLighting = (shadowSize: number) => {
 
   const bulbMaterial = new MeshBasicMaterial();
   const slots = Array.from({ length: MAX_LAMPS }, () => {
-    const spot = new SpotLight("#ffc890", 0, 0, 1, 0.6, 2);
+    const spot = new SpotLight("#fff0e2", 0, 0, 1, 0.6, 2);
     spot.shadow.camera.near = 0.05;
     spot.shadow.normalBias = 0.01;
     const bulb = new Mesh(new SphereGeometry(0.045, 24, 16), bulbMaterial);
@@ -116,6 +120,10 @@ export const createLighting = (shadowSize: number) => {
   let opening = { position: new Vector3(), turn: 0 };
   /** Larger rooms need the sun further away and wider shadow maps. */
   let spread = 1;
+  /** How the light of the windows compares with the usual. Without any, the lamps are on by day too. */
+  let glass = 1;
+  const lampPower = () => (glass ? mood.lamps : 1);
+  const paintBulbs = () => bulbMaterial.color.set("#fff0dc").multiplyScalar(lampPower() ? 14 : 0.6);
   let middle = 0;
 
   const apply = (sunWeight: number, ambientWeight: number) => {
@@ -124,7 +132,7 @@ export const createLighting = (shadowSize: number) => {
     ambient.color.set(mood.ambient[0]);
     // Uniform hemisphere sampling: irradiance = 2π · radiance.
     ambient.intensity = mood.ambient[1] * Math.PI * 2 * ambientWeight;
-    for (const { spot, power } of slots) spot.intensity = power * mood.lamps * sunWeight;
+    for (const { spot, power } of slots) spot.intensity = power * lampPower() * sunWeight;
     room?.setCastShadow(sunWeight > 0);
     for (const light of lights) {
       // Lights that are off would still cost as much as the others in every pixel.
@@ -149,11 +157,19 @@ export const createLighting = (shadowSize: number) => {
 
   return {
     group,
-    setRoom(next: Room, spec: RoomSpec) {
+    /** Also to be called when a window changes. */
+    setRoom(next: Room, { room: spec, items }: Design) {
       const { width, depth } = spec;
       isPreviewReady = false;
       room = next;
-      opening = next.window;
+      const windows = items.filter(isWindow).sort((a, b) => glassArea(b) - glassArea(a));
+      glass = windows.reduce((sum, window) => sum + glassArea(window), 0) / REFERENCE_GLASS;
+      paintBulbs();
+      // The sun comes in through the largest one.
+      if (windows[0]) {
+        const { position, yaw } = windows[0];
+        opening = { position: new Vector3(position[0], 0, position[2]), turn: MathUtils.degToRad(yaw - 90) };
+      }
       middle = BACK + depth / 3;
       spread = Math.max(1, Math.hypot(width, depth) / REFERENCE_DIAGONAL);
       // Far enough from the target of the sun to cover the opposite corner of the room.
@@ -171,7 +187,6 @@ export const createLighting = (shadowSize: number) => {
         };
         Object.assign(shadow.camera, bounds).updateProjectionMatrix();
       }
-      room.setSky(new Color(mood.sky[0]), mood.sky[1]);
     },
     /** Also to be called when a piece moves, since its shadow moves too. */
     setLamps(lamps: Lamp[]) {
@@ -190,15 +205,21 @@ export const createLighting = (shadowSize: number) => {
     setTime(time: TimeOfDay) {
       isPreviewReady = false;
       mood = MOODS[time];
-      room?.setSky(new Color(mood.sky[0]), mood.sky[1]);
-      bulbMaterial.color.set("#ffd9ad").multiplyScalar(mood.lamps ? 14 : 0.6);
+      paintBulbs();
+    },
+    /** What is seen through the windows. */
+    get sky() {
+      return new Color(mood.sky[0]).multiplyScalar(mood.sky[1]);
     },
     get exposure() {
       return mood.exposure;
     },
-    get probe() {
-      // The window is always the same size: in a larger room its light is spread thinner.
-      return { moving: mood.probe[0] * spread ** 2, refining: mood.probe[1] };
+    get bounce() {
+      // Refining also adds a soft light that does not depend on the windows. While moving, the bounced light
+      // makes up for it, and it is weaker in a large room or with small windows.
+      const [moving, refining] = mood.bounce;
+      const thinner = spread ** 2 / (mood.lamps || !glass ? 1 : Math.max(0.15, glass));
+      return { moving: refining + (moving - refining) * thinner, refining };
     },
     /** One light position per source: what is drawn while the camera moves. */
     preview() {

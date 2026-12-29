@@ -1,39 +1,33 @@
-import { parseArticles } from "../design/design";
 import type { Article } from "../design/design";
 import { get, pieceButton } from "./dom";
-
-const STORAGE_KEY = "casa-3d:articulos";
+import { readArticles, writeArticles } from "./storage";
 
 /** Articles created by the person. They stay in this browser, apart from the rooms. */
 export const createLibrary = (add: (article: Article) => void, notify: (text: string) => void) => {
-  // Read every time: another tab may have changed it.
-  const read = () => {
+  /** Tells the other tabs that the list has changed. */
+  const channel = new BroadcastChannel("casa-3d:articulos");
+  // Read every time: another tab may have changed it. Some browsers block the storage in private windows.
+  const read = () => readArticles().catch((): Article[] => []);
+  const write = async (articles: Article[]) => {
     try {
-      return parseArticles(localStorage.getItem(STORAGE_KEY));
-    } catch {
-      // Some browsers block the storage in private windows.
-      return [];
-    }
-  };
-  const write = (articles: Article[]) => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(articles));
+      await writeArticles(articles);
+      channel.postMessage(null);
       return true;
     } catch {
       return false;
     }
   };
 
-  const remove = ({ name, item }: Article) => {
+  const remove = async ({ name, item }: Article) => {
     if (!confirm(`¿Quitar «${name}» de Mis artículos? Seguirá en las habitaciones donde lo hayas puesto.`))
       return;
-    if (!write(read().filter((other) => other.item.uid !== item.uid)))
+    if (!(await write((await read()).filter((other) => other.item.uid !== item.uid))))
       notify("No se pudo quitar el artículo de este navegador.");
-    refresh();
+    await refresh();
   };
 
-  const refresh = () => {
-    const articles = read();
+  const refresh = async () => {
+    const articles = await read();
     get("articles").hidden = articles.length === 0;
     get("articles-list").replaceChildren(
       ...articles.map((article) => {
@@ -43,7 +37,7 @@ export const createLibrary = (add: (article: Article) => void, notify: (text: st
         button.className = "quiet";
         button.textContent = "Quitar";
         button.setAttribute("aria-label", `Quitar ${article.name} de Mis artículos`);
-        button.addEventListener("click", () => remove(article));
+        button.addEventListener("click", () => void remove(article));
         cell.append(
           pieceButton(article.photo, article.name, () => add(article)),
           button,
@@ -53,15 +47,17 @@ export const createLibrary = (add: (article: Article) => void, notify: (text: st
     );
   };
 
-  const keep = (article: Article) => {
-    if (!write([article, ...read()]))
+  const keep = async (...articles: Article[]) => {
+    const known = await read();
+    const added = articles.filter(({ item }) => !known.some((other) => other.item.uid === item.uid));
+    if (added.length && !(await write([...added, ...known])))
       notify(
         "El artículo está en la habitación, pero no cabe en Mis artículos. Quita alguno para guardar más.",
       );
-    refresh();
+    await refresh();
   };
 
-  addEventListener("storage", refresh);
-  refresh();
+  channel.addEventListener("message", () => void refresh());
+  void refresh();
   return { keep };
 };

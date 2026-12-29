@@ -1,0 +1,17 @@
+{
+  "name": "Casa 3D",
+  "short_name": "Casa 3D",
+  "description": "De la foto de una habitación a una sala 3D que se puede decorar.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d1a17",
+  "theme_color": "#1d1a17",
+  "categories": ["lifestyle", "productivity"],
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

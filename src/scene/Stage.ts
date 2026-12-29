@@ -18,12 +18,14 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { Mesh, MeshStandardMaterial, Object3D, WebGLRenderTarget } from "three";
+import type { Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, WebGLRenderTarget } from "three";
 import { findObject, findPiece } from "../data/objects";
 import type { Vec3 } from "../data/objects";
 import { sizeOf } from "../design/design";
-import type { Design, Item, RoomSpec } from "../design/design";
+import type { Design, Item, Photo, RoomSpec } from "../design/design";
 import { BACK, canHold, roomBounds } from "../design/placement";
+import { isOpening, openingsOf } from "../design/openings";
+import { createBounce } from "./bounce";
 import { fitDistance, halton, viewDirection } from "./framing";
 import { createLighting, SAMPLE_CYCLE } from "./lighting";
 import type { Lamp, Lighting, TimeOfDay } from "./lighting";
@@ -46,8 +48,8 @@ const PLAN_FOV = 10;
 export type View = "explore" | "orbit" | "plan";
 
 /** Whatever changes the geometry of a piece, not just where it is. */
-const shapeOf = ({ id, size, colors, pattern, round, image }: Item) =>
-  JSON.stringify([id, size, colors, pattern, round, image]);
+const shapeOf = ({ uid: _uid, position: _position, yaw: _yaw, scale: _scale, ...look }: Item) =>
+  JSON.stringify(look);
 
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -82,6 +84,7 @@ export class Stage {
     new EdgesGeometry(new BoxGeometry(1, 1, 1)),
     new LineBasicMaterial({ color: new Color("#ffb35c").multiplyScalar(3) }),
   );
+  private bounce: ReturnType<typeof createBounce>;
   private probe: WebGLRenderTarget | null = null;
   private probeGenerator: PMREMGenerator;
   private probeTimer = 0;
@@ -108,6 +111,8 @@ export class Stage {
   private isPaused = false;
   /** An image is being saved. */
   private isPosing = false;
+  /** The camera is where a photo was taken from. */
+  private isPosed = false;
   /** Shaders for the refinement that are still being prepared. */
   private pending = 0;
 
@@ -133,6 +138,7 @@ export class Stage {
     // There is always an environment, so that shaders are not compiled first without it and then with it.
     this.probe = this.probeGenerator.fromScene(new Scene());
     this.scene.environment = this.probe.texture;
+    this.bounce = createBounce(this.renderer, this.scene);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = !this.reducedMotion.matches;
@@ -177,7 +183,8 @@ export class Stage {
         // The design may have changed while this was loading.
         const latest = this.design.items.find(({ uid }) => uid === item.uid);
         if (!latest || shapeOf(latest) !== shapeOf(item)) return disposeModel(model);
-        await this.compile(model.root);
+        // The first ones are prepared together with the room.
+        if (this.isReady) await this.compile(model.root);
         const placed = this.design.items.find(({ uid }) => uid === item.uid);
         if (!placed || shapeOf(placed) !== shapeOf(item)) return disposeModel(model);
         this.drop(item.uid);
@@ -192,7 +199,8 @@ export class Stage {
       this.events.progress(++loaded, design.items.length);
     };
 
-    const isPriority = ({ id }: Item) => Boolean(findObject(id)?.priority);
+    // Without the windows there would be holes in the walls.
+    const isPriority = (item: Item) => Boolean(findObject(item.id)?.priority) || isOpening(item);
     await Promise.all(missing.filter(isPriority).map(loadOne));
     if (!this.isReady) await this.start();
     await Promise.all(missing.filter((item) => !isPriority(item)).map(loadOne));
@@ -228,7 +236,7 @@ export class Stage {
     this.room?.dispose();
     this.room = createRoom(spec, floor);
     this.scene.add(this.room.group);
-    this.lighting.setRoom(this.room, spec);
+    this.refreshPieces();
     // A change of colour leaves the camera where the person put it.
     const isSameSize =
       previous?.width === spec.width && previous.depth === spec.depth && previous.height === spec.height;
@@ -236,7 +244,12 @@ export class Stage {
   }
 
   private refreshPieces() {
+    if (this.room) {
+      this.room.cut(openingsOf(this.design));
+      this.lighting.setRoom(this.room, this.design);
+    }
     this.lighting.setLamps(this.lamps());
+    this.paintSky();
     const model = this.selected ? this.models.get(this.selected) : undefined;
     this.outline.visible = Boolean(model) && this.view !== "explore";
     if (model) {
@@ -302,6 +315,45 @@ export class Stage {
       if (!face) return false;
       return normal.copy(face.normal).transformDirection(object.matrixWorld).y > 0.6;
     });
+  }
+
+  /** What is on stage, as a file for other 3D programs. */
+  async exportGlb() {
+    const { toGlb } = await import("./share");
+    return toGlb([this.room!.group, ...[...this.models.values()].map(({ root }) => root)]);
+  }
+
+  /** Image of the room from where its photo was taken, with the same shape. */
+  async snapshotFrom({ camera: place, ahead, up, fov }: Photo, width: number, height: number) {
+    const { camera, controls, view, shift } = this;
+    const before = camera.clone();
+    this.travel = null;
+    this.view = "orbit";
+    this.shift = 0;
+    // Nothing else moves the camera meanwhile.
+    this.isPosed = true;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.refiner.setSize(width, height);
+    camera.fov = fov;
+    camera.aspect = width / height;
+    camera.near = 0.05;
+    camera.far = 60;
+    camera.position.set(...place);
+    camera.up.set(...up);
+    camera.lookAt(camera.position.clone().add(new Vector3(...ahead)));
+    this.aimView();
+    camera.updateMatrixWorld();
+    try {
+      return await this.snapshot();
+    } finally {
+      this.isPosed = false;
+      this.view = view;
+      this.shift = shift;
+      camera.copy(before);
+      this.resize();
+      controls.update();
+    }
   }
 
   /** Image of the current view. Waits for the usual refinement, so as not to flood the graphics card. */
@@ -391,20 +443,36 @@ export class Stage {
     if (!this.isReady || !this.room) return;
     const { depth, height } = this.design.room;
     const centre = new Vector3(0, Math.min(1.45, height / 2), BACK + depth * 0.44);
-    this.room.lookFrom(centre);
+    this.lookFrom(centre);
+    this.paintSky();
     this.outline.visible = false;
     for (const { root } of this.models.values()) this.setGlow(root);
     this.lighting.preview();
-    // The second pass already includes the light bounced in the first one.
-    for (let bounce = 0; bounce < 2; bounce++) {
-      const next = this.probeGenerator.fromScene(this.scene, 0, 0.1, 30, { position: centre });
-      this.probe?.dispose();
-      this.probe = next;
-      this.scene.environment = next.texture;
-      this.scene.environmentIntensity = 1;
-      this.lighting.preview();
-    }
+    this.bounce.update(this.design.room);
+    // The reflections already include the light that bounces.
+    const next = this.probeGenerator.fromScene(this.scene, 0, 0.1, 30, { position: centre });
+    this.probe?.dispose();
+    this.probe = next;
+    this.scene.environment = next.texture;
     this.refreshPieces();
+  }
+
+  private paintSky() {
+    const { sky } = this.lighting;
+    for (const { root } of this.models.values())
+      root.traverse((child) => {
+        if (child.userData.isSky) ((child as Mesh).material as MeshBasicMaterial).color.copy(sky);
+      });
+  }
+
+  /** Windows, doors and curtains are not seen from outside, like their wall. */
+  private lookFrom(camera: Vector3) {
+    for (const { item, root } of this.models.values()) {
+      if (!isOpening(item) && item.id !== "curtain") continue;
+      const turn = MathUtils.degToRad(item.yaw);
+      const [x, , z] = item.position;
+      root.visible = (camera.x - x) * Math.sin(turn) + (camera.z - z) * Math.cos(turn) > -0.2;
+    }
   }
 
   /** Lampshades let some light through at night. */
@@ -542,17 +610,17 @@ export class Stage {
     if (previous === "nothing") this.pace.rest(elapsed);
     if (!this.isReady || this.isPaused) return;
     if (this.travel) this.advanceTravel();
-    else {
+    else if (!this.isPosed) {
       // The view comes to rest in the same time on every screen.
       this.controls.dampingFactor = 1 - 0.92 ** (Math.min(elapsed, 100) / (1000 / 60));
       this.controls.update();
     }
-    this.room?.lookFrom(this.camera.position);
+    this.lookFrom(this.camera.position);
 
     if (this.samples < 0) {
       this.lighting.preview();
       this.keepCameraInside();
-      this.scene.environmentIntensity = this.lighting.probe.moving;
+      this.bounce.intensity = this.lighting.bounce.moving;
       this.refiner.draw(this.scene, this.camera);
       if (previous === "preview") {
         const { previewScale } = this.refiner;
@@ -577,7 +645,7 @@ export class Stage {
   private refine() {
     const { camera } = this;
     const index = this.samples++;
-    this.scene.environmentIntensity = this.lighting.probe.refining;
+    this.bounce.intensity = this.lighting.bounce.refining;
     this.lighting.sample(index);
 
     const position = camera.position.clone();
@@ -660,7 +728,8 @@ export class Stage {
     };
     const pick = (event: PointerEvent) => {
       aim(event);
-      return raycaster.intersectObjects([...this.models.values()].map(({ root }) => root))[0];
+      const roots = [...this.models.values()].map(({ root }) => root);
+      return raycaster.intersectObjects(roots.filter(({ visible }) => visible))[0];
     };
 
     let pressed: { x: number; y: number } | null = null;

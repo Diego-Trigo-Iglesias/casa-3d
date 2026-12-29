@@ -351,6 +351,24 @@ a {
   }
 }
 
+/* Over the picture of the camera. */
+#camera-view {
+  z-index: 10;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+}
+#camera-view > * {
+  margin: 0;
+  padding: 0.6rem 1.1rem;
+  border-radius: 1.2rem;
+  background: rgb(20 17 14 / 85%);
+}
+
 [hidden] {
   display: none !important;
 }
@@ -394,6 +412,87 @@ a {
 .tab {
   display: grid;
   gap: 14px;
+}
+
+details summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* The arrow of the browser goes with display: list-item. */
+details summary::after {
+  content: "";
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: auto;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+details[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+#fit {
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 0.875rem;
+}
+
+#fit[open] {
+  padding-bottom: 12px;
+}
+
+#fit.has-warnings {
+  border-color: var(--accent);
+}
+
+#fit ul {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+
+#fit li button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fitted {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fitted legend {
+  margin-bottom: 10px;
+}
+
+.price {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.price output {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
 
 .catalog-list {
@@ -573,6 +672,44 @@ dialog::backdrop {
 
 dialog p {
   line-height: 1.5;
+}
+
+#rooms,
+#rooms-list {
+  display: grid;
+  gap: 8px;
+}
+
+#rooms-list {
+  max-height: 30dvh;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+#rooms-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+}
+
+#rooms-list .button:first-child {
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+#rooms-list [aria-current="true"] {
+  border-color: var(--accent);
+}
+
+#rooms-list small {
+  flex: none;
+  color: var(--muted);
+  font-weight: 400;
 }
 
 dialog form .button:only-child {
@@ -790,5 +927,83 @@ body:not([data-state="loading"]) .loader {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition-duration: 0.01ms !important;
+  }
+}
+
+#compare-view {
+  --cut: 50%;
+  position: relative;
+  justify-self: center;
+}
+
+#compare-view img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 300px);
+}
+
+#compare-before {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 calc(100% - var(--cut)) 0 0);
+}
+
+#quote table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#quote :is(th, td) {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: end;
+}
+
+#quote th:first-child {
+  text-align: start;
+}
+
+#quote :is(th[scope="colgroup"], tfoot tr:last-child > *) {
+  padding-top: 16px;
+  font-weight: 700;
+}
+
+.rates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  padding-block: 12px;
+}
+
+/* On paper there is only the quote. */
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: none;
+  }
+
+  body > :not(#quote),
+  .screen-only {
+    display: none !important;
+  }
+
+  #quote {
+    --line: #bbb;
+    --ink: #000;
+    --muted: #444;
+    position: static;
+    width: 100%;
+    margin: 0;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
   }
 }

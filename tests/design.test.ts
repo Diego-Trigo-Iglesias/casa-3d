@@ -1,15 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { salon, studio } from "../src/data/salon";
-import {
-  createItem,
-  emptyDesign,
-  History,
-  parseArticles,
-  coverWall,
-  parseDesign,
-  sizeOf,
-  swapPiece,
-} from "../src/design/design";
+import { usualWindow } from "../src/design/openings";
+import { emptyDesign, salon, studio } from "../src/data/salon";
+import { createItem, History, coverWall, sizeOf, swapPiece } from "../src/design/design";
+import { checkArticles, checkRoom, freeName, readFile, writeBackup } from "../src/design/backup";
 import type { Design, Item } from "../src/design/design";
 import { catalog, customObjects } from "../src/data/objects";
 import type { Vec3 } from "../src/data/objects";
@@ -23,8 +16,10 @@ import {
   updateRoom,
 } from "../src/design/placement";
 
+const parseDesign = (text: string) => readFile(text)?.rooms[0]?.design ?? null;
 const find = (design: Design, id: string) => design.items.find((item) => item.id === id)!;
-const withItems = (...items: Item[]): Design => ({ ...emptyDesign(), items });
+const bare = (): Design => ({ ...emptyDesign(), items: [] });
+const withItems = (...items: Item[]): Design => ({ ...bare(), items });
 
 describe("cambiar de forma", () => {
   const sofa = createItem("sofa", [1, 0, 0], {
@@ -39,6 +34,15 @@ describe("cambiar de forma", () => {
     expect(chaise.size).toEqual([2.2, 0.8, 1.3]);
     const table = createItem("table", [0, 0, 0], { size: [1.2, 0.75, 0.8] });
     expect(swapPiece(table, "round-table").size).toEqual([1.2, 0.75, 1.2]);
+  });
+
+  it("conserva el material si el otro mueble puede tenerlo", () => {
+    const leather = createItem("sofa", [0, 0, 0], { finish: "leather" });
+    expect(swapPiece(leather, "chester").finish).toBe("leather");
+    const marble = createItem("coffee-table", [0, 0, 0], { finish: "marble" });
+    expect(swapPiece(marble, "nightstand").finish).toBeUndefined();
+    expect(parseDesign(JSON.stringify(withItems(leather)))).not.toBeNull();
+    expect(parseDesign(JSON.stringify(withItems({ ...leather, finish: "marble" })))).toBeNull();
   });
 
   it("empieza de nuevo con un mueble distinto o un modelo escaneado", () => {
@@ -72,9 +76,18 @@ describe("proyecto", () => {
     expect(read({ ...salon.room, coverings: { techo: "wood" } })).toBeNull();
   });
 
-  it("acepta la ventana en cualquier pared, y en ninguna otra parte", () => {
-    const withWindow = (window: unknown) => JSON.stringify({ ...salon, room: { ...salon.room, window } });
-    expect(parseDesign(withWindow("front"))!.room.window).toBe("front");
+  it("convierte la ventana de los proyectos antiguos en una pieza con sus cortinas", () => {
+    const withWindow = (window: unknown) =>
+      JSON.stringify({ ...bare(), version: 2, room: { ...salon.room, window } });
+    const places = { back: [0, 0], left: [90, -salon.room.width / 2], right: [270, salon.room.width / 2] };
+    for (const [wall, [yaw, x]] of Object.entries(places)) {
+      const { room, items } = parseDesign(withWindow(wall))!;
+      expect("window" in room).toBe(false);
+      expect(items.map(({ id }) => id)).toEqual(["window", "curtain"]);
+      expect(items[0]!.yaw).toBe(yaw!);
+      expect(items[0]!.position[0]).toBeCloseTo(x!, 0);
+    }
+    expect(parseDesign(withWindow(undefined))!.items[0]!.yaw).toBe(90);
     expect(parseDesign(withWindow("techo"))).toBeNull();
   });
 
@@ -86,7 +99,7 @@ describe("proyecto", () => {
   };
   it.each([
     ["texto que no es JSON", "{"],
-    ["otra versión", change((d) => (d.version = 3))],
+    ["otra versión", change((d) => (d.version = 9))],
     ["una sala sin fondo", change((d) => (d.room.depth = 0))],
     ["una sala con medidas nulas", change((d) => (d.room.width = null))],
     ["una pared sin color", change((d) => delete d.room.walls.front)],
@@ -108,7 +121,9 @@ describe("proyecto", () => {
       d.room = { ...d.room, walls: "#111111", accent: "#222222" };
     });
     const walls = { back: "#222222", left: "#111111", right: "#111111", front: "#111111" };
-    expect(parseDesign(old)).toEqual({ ...salon, room: { ...salon.room, walls } });
+    const { room, items } = parseDesign(old)!;
+    expect(room).toEqual({ ...salon.room, walls });
+    expect(items.slice(0, salon.items.length)).toEqual(salon.items);
   });
 
   it("deshace, rehace y descarta lo rehecho al cambiar", () => {
@@ -134,7 +149,7 @@ describe("mis artículos", () => {
   };
 
   it("se guardan y se recuperan igual", () => {
-    expect(parseArticles(JSON.stringify([article]))).toEqual([article]);
+    expect(checkArticles([article])).toEqual([article]);
   });
 
   it("descarta los dañados y conserva los demás", () => {
@@ -144,11 +159,33 @@ describe("mis artículos", () => {
       { ...article, item: { ...article.item, id: "nada" } },
       null,
     ];
-    expect(parseArticles(JSON.stringify([...damaged, article]))).toEqual([article]);
+    expect(checkArticles([...damaged, article])).toEqual([article]);
   });
 
-  it.each([null, "", "{", "{}", "null"])("empieza vacío con %j", (text) => {
-    expect(parseArticles(text)).toEqual([]);
+  it.each([undefined, null, "", {}])("empieza vacío con %j", (value) => {
+    expect(checkArticles(value)).toEqual([]);
+  });
+
+  it("una copia lleva y trae las habitaciones y los artículos, sin lo dañado", () => {
+    const rooms = [
+      { name: "Salón", design: salon },
+      { name: "Cocina", design: studio },
+    ];
+    const copy = writeBackup({ rooms, articles: [article] });
+    const read = readFile(copy)!;
+    expect(read.rooms.map(({ name, design }) => ({ name, design }))).toEqual(rooms);
+    expect(read.articles).toEqual([article]);
+    const broken = JSON.parse(copy) as { rooms: unknown[] };
+    broken.rooms[0] = { name: "Salón", design: { version: 9 } };
+    expect(readFile(JSON.stringify(broken))!.rooms.map(({ name }) => name)).toEqual(["Cocina"]);
+    for (const text of ["", "null", "[]", "{}"]) expect(readFile(text)).toBeNull();
+  });
+
+  it("no abre una habitación guardada sin identificador y numera los nombres repetidos", () => {
+    expect(checkRoom({ name: "Salón", design: salon })).toBeNull();
+    expect(checkRoom({ id: "a", name: "Salón", design: salon })).toMatchObject({ id: "a", changed: 0 });
+    expect(freeName("Salón", ["Salón", "Salón 2"])).toBe("Salón 3");
+    expect(freeName("Salón", ["Cocina"])).toBe("Salón");
   });
 });
 
@@ -175,7 +212,7 @@ describe("colocación", () => {
   });
 
   it("pone cada mueble nuevo en un hueco libre y no se bloquea si la sala está llena", () => {
-    let room = emptyDesign();
+    let room = bare();
     for (const id of ["rug", "sofa", "table", "bookcase", "armchair"]) {
       const item = settleInGap(createItem(id, [0, 0, 0]), room);
       room = { ...room, items: [...room.items, item] };
@@ -199,7 +236,7 @@ describe("colocación", () => {
   });
 
   it("reparte por las paredes lo que cuelga, sin taparse", () => {
-    let design = emptyDesign();
+    let design = bare();
     for (const id of ["picture", "mirror", "clock", "wall-shelf", "picture", "kitchen-wall"]) {
       const item = settleInGap(createItem(id, [0, 1.2, roomBounds(design.room).back]), design);
       design = { ...design, items: [...design.items, item] };
@@ -266,6 +303,19 @@ describe("colocación", () => {
     const [table, copy] = [createItem("table", [0, 0, 0]), createItem("table", [0.3, 0, 0])];
     const vase = createItem("vase", [0.2, 0.75, 0]);
     expect(find(removeItem(withItems(table, copy, vase), copy.uid), "vase")).toBe(vase);
+  });
+
+  it("las cortinas siguen a su ventana, y la puerta no se despega del suelo", () => {
+    const [window, curtain] = usualWindow(room);
+    const door = settle(createItem("door", [0, 1.2, -2.2]), room);
+    expect(door.position[1]).toBe(0);
+    const moved = updateItem(withItems(window, curtain, door), { ...window, position: [2, 1, 1] });
+    expect(find(moved, "window").yaw).toBe(270);
+    expect(find(moved, "curtain").yaw).toBe(270);
+    // Next to the corner there is not room for the whole curtain.
+    expect(find(moved, "curtain").position[2]).toBeCloseTo(find(moved, "window").position[2], 1);
+    expect(find(moved, "curtain").position[1]).toBeCloseTo(curtain.position[1]);
+    expect(find(moved, "door")).toBe(door);
   });
 
   it("al encoger la sala todo queda dentro", () => {
