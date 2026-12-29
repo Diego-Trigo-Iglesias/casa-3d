@@ -6,6 +6,7 @@ import {
   LineBasicMaterial,
   LineSegments,
   MathUtils,
+  Matrix4,
   PCFShadowMap,
   PerspectiveCamera,
   Plane,
@@ -13,6 +14,7 @@ import {
   Raycaster,
   Scene,
   Sphere,
+  Spherical,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -22,29 +24,30 @@ import type { Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, WebGLRend
 import { findObject, findPiece } from "../data/objects";
 import type { Vec3 } from "../data/objects";
 import { sizeOf } from "../design/design";
-import type { Design, Item, Photo, RoomSpec } from "../design/design";
+import type { Design, Item, Photo, RoomSpec, Wall } from "../design/design";
 import { BACK, canHold, roomBounds } from "../design/placement";
 import { isOpening, openingsOf } from "../design/openings";
 import { createBounce } from "./bounce";
-import { fitDistance, halton, viewDirection } from "./framing";
+import { fitDistance, halton, standInside, viewDirection } from "./framing";
 import { createLighting, SAMPLE_CYCLE } from "./lighting";
 import type { Lamp, Lighting, TimeOfDay } from "./lighting";
-import { disposeModel, loadModel, placeModel, setSurface } from "./models";
-import type { Model, Surface } from "./models";
+import { disposeModel, loadModel, placeModel } from "./models";
+import type { Model } from "./models";
 import { Pace } from "./Pace";
 import { Refiner } from "./Refiner";
 import { createFloorLoader, createRoom } from "./room";
 import type { Room } from "./room";
 
 const FOV = 42;
-const HOME = { target: new Vector3(0, 0.95, -1), direction: viewDirection(9, 6) };
-const TRAVEL_SECONDS = 1.3;
+const TRAVEL_SECONDS = 0.8;
+/** Enough for two rugs not to flicker, and too little to be seen as a step. */
+const RUG_LAYER = 0.004;
 /** Frames waiting for the graphics card. More would freeze the page when the person moves again. */
 const MAX_BACKLOG = 2;
 /** From far away with a long lens, the room looks like a floor plan. */
 const PLAN_FOV = 10;
 
-/** explore: look around and see objects up close. orbit: decorate from outside. plan: decorate from above. */
+/** explore: from inside the room. orbit: from outside, without the walls in between. plan: from above. */
 export type View = "explore" | "orbit" | "plan";
 
 /** Whatever changes the geometry of a piece, not just where it is. */
@@ -56,8 +59,10 @@ const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 export interface StageEvents {
   progress: (loaded: number, total: number) => void;
   ready: () => void;
-  /** A piece was clicked, or the empty room. */
-  select: (uid: string | null) => void;
+  /** Touched piece, or part of the room behind it. */
+  select: (uid: string | null, surface: Wall | "floor" | null) => void;
+  /** Share of the width that the interface hides on the right. It changes when a tablet is turned. */
+  covered: () => number;
   /** The selected piece is being dragged to this point. */
   drag: (uid: string, position: Vec3) => void;
   drop: () => void;
@@ -98,9 +103,10 @@ export class Stage {
   private lastDrawn: "nothing" | "preview" | "samples" = "nothing";
   private pace = new Pace();
 
-  private focused: Model | null = null;
-  /** Fraction of the view covered on the right by the panel. It changes when a tablet is turned. */
-  private measureCovered = () => 0;
+  /** Piece seen up close. It stays when the piece is built again with another look. */
+  private focusedUid: string | null = null;
+  /** Where the camera was sent last. What the person turned after that is kept when the view changes its shape. */
+  private framed: [position: Vector3, target: Vector3] | null = null;
   /** Current sideways shift of the view, which keeps the object clear of the panel. */
   private shift = 0;
   private travel: { from: Vector3[]; to: Vector3[]; shift: [number, number]; start: number } | null = null;
@@ -132,7 +138,7 @@ export class Stage {
     this.loadFloor = createFloorLoader(this.anisotropy);
     this.lighting = createLighting(this.isTouch ? 1024 : 2048);
     this.outline.visible = false;
-    this.scene.background = new Color("#1d1a17");
+    this.scene.background = new Color("#cfc8be");
     this.scene.add(this.lighting.group, this.outline);
     void this.setTime("day");
     // There is always an environment, so that shaders are not compiled first without it and then with it.
@@ -187,11 +193,14 @@ export class Stage {
         if (this.isReady) await this.compile(model.root);
         const placed = this.design.items.find(({ uid }) => uid === item.uid);
         if (!placed || shapeOf(placed) !== shapeOf(item)) return disposeModel(model);
+        const isNew = !this.models.has(item.uid);
         this.drop(item.uid);
         placeModel(model, placed);
         this.models.set(item.uid, model);
         this.scene.add(model.root);
         this.refreshPieces();
+        // It was waiting for its shape to go closer.
+        if (isNew && item.uid === this.focusedUid) this.moveTo(this.framing());
       } catch (error) {
         console.error(`[casa-3d] No se pudo cargar ${item.id}`, error);
         this.events.failed(item.id);
@@ -223,7 +232,6 @@ export class Stage {
   private drop(uid: string) {
     const model = this.models.get(uid);
     if (!model) return;
-    if (this.focused === model) this.focused = null;
     this.models.delete(uid);
     disposeModel(model);
   }
@@ -236,6 +244,8 @@ export class Stage {
     this.room?.dispose();
     this.room = createRoom(spec, floor);
     this.scene.add(this.room.group);
+    this.fitLens();
+    this.aimView();
     this.refreshPieces();
     // A change of colour leaves the camera where the person put it.
     const isSameSize =
@@ -244,6 +254,10 @@ export class Stage {
   }
 
   private refreshPieces() {
+    // A rug laid over another one shows on top of it.
+    this.design.items
+      .filter(({ id }) => id === "rug")
+      .forEach(({ uid }, layer) => this.models.get(uid)?.root.position.setY(layer * RUG_LAYER));
     if (this.room) {
       this.room.cut(openingsOf(this.design));
       this.lighting.setRoom(this.room, this.design);
@@ -251,7 +265,7 @@ export class Stage {
     this.lighting.setLamps(this.lamps());
     this.paintSky();
     const model = this.selected ? this.models.get(this.selected) : undefined;
-    this.outline.visible = Boolean(model) && this.view !== "explore";
+    this.outline.visible = Boolean(model) && !this.focused;
     if (model) {
       const { item } = model;
       const [width, height, depth] = sizeOf(item);
@@ -282,12 +296,11 @@ export class Stage {
     return [{ light, position: new Vector3(0, height - 0.1, BACK + depth / 2), aim: new Vector3(0, -1, 0) }];
   }
 
-  setView(view: View, covered = () => 0) {
+  setView(view: View) {
     this.view = view;
-    this.measureCovered = covered;
-    this.focused = null;
+    this.focusedUid = null;
     const isPlan = view === "plan";
-    this.camera.fov = isPlan ? PLAN_FOV : FOV;
+    this.fitLens();
     this.camera.near = isPlan ? 2 : 0.05;
     this.camera.far = isPlan ? 200 : 60;
     this.camera.updateProjectionMatrix();
@@ -297,6 +310,7 @@ export class Stage {
 
   select(uid: string | null) {
     this.selected = uid;
+    if (this.focusedUid && this.focusedUid !== uid) this.focus(null);
     this.refreshPieces();
   }
 
@@ -358,8 +372,9 @@ export class Stage {
 
   /** Image of the current view. Waits for the usual refinement, so as not to flood the graphics card. */
   async snapshot() {
-    const selected = this.selected;
-    this.select(null);
+    const { selected } = this;
+    this.selected = null;
+    this.refreshPieces();
     const { stillScale } = this.refiner;
     // There is no hurry here: the image gets every pixel.
     this.refiner.stillScale = 1;
@@ -371,8 +386,8 @@ export class Stage {
     this.refiner.presentAverage();
     const image = await new Promise<Blob | null>((resolve) => this.canvas.toBlob(resolve, "image/png"));
     this.refiner.stillScale = stillScale;
-    this.invalidate();
-    if (!this.selected) this.select(selected);
+    this.selected ??= selected;
+    this.refreshPieces();
     return image;
   }
 
@@ -408,22 +423,68 @@ export class Stage {
     void ambient.finally(() => this.pending--);
   }
 
-  setSurface(surface: Surface) {
-    if (!this.focused) return;
-    setSurface(this.focused, surface);
-    this.invalidate();
-  }
-
   private get covered() {
-    return this.measureCovered();
+    return this.events.covered();
   }
 
-  /** `covered`: share of the width that the interface hides on the right. */
-  focus(uid: string | null, covered = () => 0) {
-    if (this.focused) setSurface(this.focused, "texture");
-    this.focused = (uid && this.models.get(uid)) || null;
-    this.measureCovered = covered;
+  private get focused() {
+    return this.focusedUid ? this.models.get(this.focusedUid) : undefined;
+  }
+
+  /** Goes closer to a piece, or back to the whole room. */
+  focus(uid: string | null) {
+    this.focusedUid = uid;
+    this.refreshPieces();
     this.moveTo(this.framing());
+  }
+
+  /** Whether the whole of a piece is on view, clear of the interface. */
+  sees(item: Item) {
+    const [width, height, depth] = sizeOf(item);
+    const camera = this.camera.clone();
+    const [position, target] = this.travel?.to ?? [this.camera.position, this.controls.target];
+    camera.position.copy(position!);
+    camera.lookAt(target!);
+    camera.updateMatrixWorld();
+    const right = 1 - 2 * this.covered;
+    const turn = new Matrix4().makeRotationY(MathUtils.degToRad(item.yaw)).setPosition(...item.position);
+    return [-0.5, 0.5].every((x) =>
+      [0, 1].every((y) =>
+        [-0.5, 0.5].every((z) => {
+          const corner = new Vector3(x * width, y * height, z * depth).applyMatrix4(turn).project(camera);
+          return corner.z < 1 && corner.x > -1.05 && corner.x < right + 0.05 && Math.abs(corner.y) < 1.05;
+        }),
+      ),
+    );
+  }
+
+  /** The interface leaves more or less space than before. */
+  reframe() {
+    if (this.isReady) this.moveTo(this.refit());
+  }
+
+  /** The usual view for the space that there is now, turned and zoomed as the person left it. */
+  private refit(): [Vector3, Vector3] {
+    const [position, target] = this.framing();
+    if (!this.framed) return [position, target];
+    const [from, centre] = this.framed;
+    const [now, looked] = this.travel?.to ?? [this.camera.position, this.controls.target];
+    const turnOf = (point: Vector3, middle: Vector3) =>
+      new Spherical().setFromVector3(point.clone().sub(middle));
+    const [before, current, next] = [turnOf(from, centre), turnOf(now!, looked!), turnOf(position, target)];
+    // From above there is no turn to keep.
+    if (this.view !== "plan") {
+      next.theta += current.theta - before.theta;
+      next.phi += current.phi - before.phi;
+    }
+    next.radius *= current.radius / before.radius;
+    if (this.view === "explore" && !this.focused) {
+      const { limits } = this.stand();
+      next.theta = MathUtils.clamp(next.theta, limits.left, limits.right);
+      next.phi = MathUtils.clamp(next.phi, Math.PI / 2 - limits.up, Math.PI / 2);
+    }
+    const middle = target.clone().add(looked!).sub(centre);
+    return [new Vector3().setFromSpherical(next).add(middle), middle];
   }
 
   private async start() {
@@ -433,6 +494,7 @@ export class Stage {
     const [position, target] = this.wholeRoom();
     this.camera.position.copy(position);
     this.controls.target.copy(target);
+    this.framed = [position, target];
     this.limitControls();
     this.events.ready();
   }
@@ -495,7 +557,9 @@ export class Stage {
     const aspect = this.camera.aspect * (1 - this.covered);
     if (this.view === "plan") {
       const target = new Vector3(0, 0, BACK + depth / 2);
-      const half = Math.max(depth, width / aspect) * 0.57;
+      // The header and the menu are over the plan when it takes the whole height.
+      const isWhole = this.canvas.clientHeight === innerHeight;
+      const half = Math.max(depth * (isWhole ? 0.68 : 0.57), (width / aspect) * 0.57);
       const distance = half / Math.tan(MathUtils.degToRad(PLAN_FOV) / 2) + height;
       return [new Vector3(0, distance, target.z + 0.001), target] as [Vector3, Vector3];
     }
@@ -506,13 +570,17 @@ export class Stage {
     return [viewDirection(20, 34).multiplyScalar(distance).add(target), target] as [Vector3, Vector3];
   }
 
+  private fitLens() {
+    this.camera.fov = { plan: PLAN_FOV, orbit: FOV, explore: this.stand().fov }[this.view];
+  }
+
+  private stand() {
+    return standInside(this.design.room, this.camera.aspect, this.design.photo);
+  }
+
   private overview(): [Vector3, Vector3] {
-    // On narrow screens the sofa sets the framing, not the whole room.
-    const room = this.design.room.width * 0.435;
-    const halfWidth = this.camera.aspect < 1 ? Math.min(1.35, room) : room;
-    const tangent = Math.tan(MathUtils.degToRad(FOV) / 2) * this.camera.aspect;
-    const distance = MathUtils.clamp(halfWidth / tangent, 3.4, Math.max(5.1, this.design.room.depth * 0.77));
-    return [HOME.direction.clone().multiplyScalar(distance).add(HOME.target), HOME.target.clone()];
+    const { position, target } = this.stand();
+    return [position, target];
   }
 
   private closeUp({ root, item }: Model): [Vector3, Vector3] {
@@ -520,7 +588,12 @@ export class Stage {
     const isNarrow = this.camera.aspect < 1;
     const distance = Math.max(
       0.28,
-      fitDistance(sphere.radius, FOV, this.camera.aspect * (1 - this.covered), isNarrow ? 1 : 1.2),
+      fitDistance(
+        sphere.radius,
+        this.camera.fov,
+        this.camera.aspect * (1 - this.covered),
+        isNarrow ? 1 : 1.2,
+      ),
     );
     // Side walls would hide a piece seen from its own front, so the angle is relative to the room.
     const { azimuth, elevation } = findObject(item.id)?.view ?? { azimuth: 20, elevation: 14 };
@@ -529,6 +602,7 @@ export class Stage {
   }
 
   private moveTo([position, target]: [Vector3, Vector3], isInstant = false) {
+    this.framed = this.framing();
     this.controls.enabled = false;
     // Limits apply to where the camera ends, not to the way there.
     Object.assign(this.controls, {
@@ -563,16 +637,23 @@ export class Stage {
       controls.maxDistance = distance * 1.5;
       return;
     }
-    controls.minPolarAngle = MathUtils.degToRad(this.focused ? 20 : 62);
-    controls.maxPolarAngle = MathUtils.degToRad(this.focused ? 100 : 90);
-    controls.minAzimuthAngle = this.focused ? -Infinity : MathUtils.degToRad(-26);
-    controls.maxAzimuthAngle = this.focused ? Infinity : MathUtils.degToRad(26);
-    controls.minDistance = this.focused ? distance * 0.45 : 1.6;
-    controls.maxDistance = this.focused ? distance * 1.6 : Math.max(distance, 5.1);
-  }
-
-  private get isDecorating() {
-    return this.view !== "explore";
+    if (this.focused) {
+      controls.minPolarAngle = MathUtils.degToRad(20);
+      controls.maxPolarAngle = MathUtils.degToRad(100);
+      controls.minAzimuthAngle = -Infinity;
+      controls.maxAzimuthAngle = Infinity;
+      controls.minDistance = distance * 0.45;
+      controls.maxDistance = distance * 1.6;
+      return;
+    }
+    // From inside, the camera never goes through a wall.
+    const { limits } = this.stand();
+    controls.minPolarAngle = Math.PI / 2 - limits.up;
+    controls.maxPolarAngle = Math.PI / 2;
+    controls.minAzimuthAngle = limits.left;
+    controls.maxAzimuthAngle = limits.right;
+    controls.minDistance = Math.min(0.8, distance);
+    controls.maxDistance = distance;
   }
 
   private invalidate() {
@@ -589,11 +670,12 @@ export class Stage {
     this.refiner.stillScale = 1;
     const previousAspect = this.camera.aspect;
     this.camera.aspect = width / height;
+    if (this.design) this.fitLens();
     this.aimView();
     this.invalidate();
     // Turning the phone or opening the panel changes the framing.
     if (this.isReady && Math.abs(this.camera.aspect / previousAspect - 1) > 0.15) {
-      this.moveTo(this.framing());
+      this.reframe();
     }
   }
 
@@ -697,8 +779,8 @@ export class Stage {
   }
 
   private keepCameraInside() {
-    // Decorating is done from outside: the walls facing away from the camera are not drawn.
-    if (this.isDecorating) return;
+    // From outside, the walls facing away from the camera are not drawn.
+    if (this.view !== "explore") return;
     const MARGIN = 0.12;
     const { position } = this.camera;
     position.y = MathUtils.clamp(position.y, MARGIN, this.design.room.height - MARGIN);
@@ -757,7 +839,7 @@ export class Stage {
     const updateCursor = () => {
       const uid = pick(hovered!)?.object.userData.uid as string | undefined;
       hovered = null;
-      const isMovable = this.isDecorating && uid !== undefined && uid === this.selected;
+      const isMovable = uid !== undefined && uid === this.selected;
       this.canvas.style.cursor = isMovable ? "move" : uid ? "pointer" : "grab";
     };
 
@@ -770,7 +852,7 @@ export class Stage {
         return;
       }
       pressed = { x: event.clientX, y: event.clientY };
-      if (!this.isDecorating || this.travel) return;
+      if (this.travel) return;
       const hit = pick(event);
       const uid = hit?.object.userData.uid as string | undefined;
       // Only the selected piece moves, so turning the room never drags furniture by accident.
@@ -804,7 +886,12 @@ export class Stage {
     this.canvas.addEventListener("pointercancel", release);
     // Not on release: on touch screens the click comes later and would press the panel that has just opened.
     this.canvas.addEventListener("click", (event) => {
-      if (isClick) this.events.select((pick(event)?.object.userData.uid as string | undefined) ?? null);
+      if (!isClick) return;
+      const uid = (pick(event)?.object.userData.uid as string | undefined) ?? null;
+      const behind = uid ? undefined : raycaster.intersectObject(this.room!.group)[0]?.object;
+      // The skirting board belongs to its wall.
+      const name = behind && (behind.name || behind.parent!.name);
+      this.events.select(uid, (name || null) as Wall | "floor" | null);
     });
   }
 

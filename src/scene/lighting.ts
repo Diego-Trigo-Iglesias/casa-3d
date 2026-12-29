@@ -2,6 +2,7 @@ import {
   Color,
   DirectionalLight,
   Group,
+  HemisphereLight,
   MathUtils,
   Mesh,
   MeshBasicMaterial,
@@ -24,6 +25,8 @@ interface Mood {
   lamps: number;
   /** Radiance of the soft light that fills the room. */
   ambient: [color: string, intensity: number];
+  /** Light that the floor sends up. The measured bounce hardly reaches the ceiling. */
+  floor: number;
   /** Weight of the bounced light while moving, and while refining (when `ambient` also adds light). */
   bounce: [moving: number, refining: number];
   exposure: number;
@@ -35,14 +38,16 @@ const MOODS: Record<TimeOfDay, Mood> = {
     sun: ["#fff1e0", 9],
     lamps: 0,
     ambient: ["#f3f1ee", 0.42],
+    floor: 0.8,
     bounce: [1.9, 1.05],
-    exposure: 1.5,
+    exposure: 1.3,
   },
   night: {
     sky: ["#101a2e", 0.6],
     sun: ["#8fb0ff", 0.25],
     lamps: 1,
     ambient: ["#fff0e2", 0.05],
+    floor: 0.1,
     bounce: [1.5, 1],
     exposure: 2.3,
   },
@@ -91,6 +96,8 @@ const disc = (index: number, radius: number) => {
 export const createLighting = (shadowSize: number) => {
   const group = new Group();
 
+  const fill = new HemisphereLight("#000000", "#f6efe6");
+  group.add(fill);
   const sun = new DirectionalLight();
   const ambient = new DirectionalLight();
   for (const light of [sun, ambient]) light.shadow.normalBias = 0.012;
@@ -127,6 +134,7 @@ export const createLighting = (shadowSize: number) => {
   let middle = 0;
 
   const apply = (sunWeight: number, ambientWeight: number) => {
+    fill.intensity = mood.floor;
     sun.color.set(mood.sun[0]);
     sun.intensity = mood.sun[1] * sunWeight;
     ambient.color.set(mood.ambient[0]);
