@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { catalog, findPiece } from "../src/data/objects";
 import type { Vec3 } from "../src/data/objects";
+import { demoSteps } from "../src/data/demo";
 import { emptyDesign, salon, studio } from "../src/data/salon";
+import { readFile } from "../src/design/backup";
 import { createItem, sizeOf } from "../src/design/design";
 import type { Design, Item } from "../src/design/design";
 import { checkFit } from "../src/design/fit";
@@ -123,4 +125,11 @@ describe("muebles unos dentro de otros", () => {
     expect(second.position[1]).toBeCloseTo(top);
     expect(clash(first, second)).toBe(0);
   });
+});
+
+it("lo que enseña la demostración se puede guardar y no tiene nada dentro de otra cosa", () => {
+  for (const design of demoSteps.flatMap(({ designs }) => designs)) {
+    expect(separate(design)).toBe(design);
+    expect(readFile(JSON.stringify(design))!.rooms[0]!.design).toEqual(design);
+  }
 });

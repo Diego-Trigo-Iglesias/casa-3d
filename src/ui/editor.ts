@@ -53,7 +53,7 @@ interface EditorHost {
   /** Keeps the change: it can be undone and it is saved. */
   commit: (design: Design) => void;
   /** Goes inside the room, from where things are seen up close. */
-  goInside: () => void;
+  leavePlan: () => void;
   notify: (text: string) => void;
 }
 
@@ -97,7 +97,7 @@ const patternSample = (pattern: Pattern) => ({
   image: `swatches/pattern-${pattern}`,
 });
 
-export const createEditor = ({ stage, design, roomName, commit, goInside, notify }: EditorHost) => {
+export const createEditor = ({ stage, design, roomName, commit, leavePlan, notify }: EditorHost) => {
   const panel = get("editor");
   const pieceForm = get<HTMLFormElement>("piece");
   const roomForm = get<HTMLFormElement>("room");
@@ -132,7 +132,7 @@ export const createEditor = ({ stage, design, roomName, commit, goInside, notify
 
   const zoom = (isClose: boolean) => {
     zoomButton.setAttribute("aria-pressed", String(isClose));
-    if (isClose) goInside();
+    if (isClose) leavePlan();
     stage.focus(isClose ? selected : null);
   };
 

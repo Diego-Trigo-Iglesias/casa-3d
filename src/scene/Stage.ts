@@ -40,6 +40,8 @@ import type { Room } from "./room";
 
 const FOV = 42;
 const TRAVEL_SECONDS = 0.8;
+/** Shorter than the wait before the light of the room is captured. */
+const ARRIVAL_SECONDS = 0.28;
 /** Enough for two rugs not to flicker, and too little to be seen as a step. */
 const RUG_LAYER = 0.004;
 /** Frames waiting for the graphics card. More would freeze the page when the person moves again. */
@@ -76,6 +78,8 @@ export class Stage {
   private renderer: WebGLRenderer;
   private refiner: Refiner;
   private scene = new Scene();
+  /** What is around the room when it is seen from outside. */
+  private backdrop = new Color();
   private camera = new PerspectiveCamera(FOV, 1, 0.05, 40);
   private controls: OrbitControls;
   private room: Room | null = null;
@@ -83,7 +87,7 @@ export class Stage {
   private loadFloor: ReturnType<typeof createFloorLoader>;
   private anisotropy: number;
   private design!: Design;
-  private view: View = "explore";
+  private view: View = "orbit";
   private selected: string | null = null;
   private outline = new LineSegments(
     new EdgesGeometry(new BoxGeometry(1, 1, 1)),
@@ -112,6 +116,8 @@ export class Stage {
   private travel: { from: Vector3[]; to: Vector3[]; shift: [number, number]; start: number } | null = null;
   /** Samples averaged so far; -1 asks for a new preview first. */
   private samples = -1;
+  /** Pieces that have just come in, and when. They grow in their place. */
+  private arrivals = new Map<Model, number>();
   private isReady = false;
   private isNight = false;
   private isPaused = false;
@@ -138,7 +144,7 @@ export class Stage {
     this.loadFloor = createFloorLoader(this.anisotropy);
     this.lighting = createLighting(this.isTouch ? 1024 : 2048);
     this.outline.visible = false;
-    this.scene.background = new Color("#cfc8be");
+    this.scene.background = this.backdrop;
     this.scene.add(this.lighting.group, this.outline);
     void this.setTime("day");
     // There is always an environment, so that shaders are not compiled first without it and then with it.
@@ -198,6 +204,7 @@ export class Stage {
         placeModel(model, placed);
         this.models.set(item.uid, model);
         this.scene.add(model.root);
+        if (isNew && this.isReady && !this.reducedMotion.matches) this.arrivals.set(model, performance.now());
         this.refreshPieces();
         // It was waiting for its shape to go closer.
         if (isNew && item.uid === this.focusedUid) this.moveTo(this.framing());
@@ -233,6 +240,7 @@ export class Stage {
     const model = this.models.get(uid);
     if (!model) return;
     this.models.delete(uid);
+    this.arrivals.delete(model);
     disposeModel(model);
   }
 
@@ -299,6 +307,8 @@ export class Stage {
   setView(view: View) {
     this.view = view;
     this.focusedUid = null;
+    // The first room comes in with the view that is already chosen.
+    if (!this.room) return;
     const isPlan = view === "plan";
     this.fitLens();
     this.camera.near = isPlan ? 2 : 0.05;
@@ -394,6 +404,7 @@ export class Stage {
   async setTime(time: TimeOfDay) {
     this.lighting.setTime(time);
     this.isNight = time === "night";
+    this.backdrop.set(this.isNight ? "#1b1d24" : "#cfc8be");
     this.renderer.toneMappingExposure = this.lighting.exposure;
     if (!this.isReady) return;
     // The last image stays on screen until the new light can be drawn without a pause.
@@ -628,7 +639,7 @@ export class Stage {
     controls.enabled = true;
     controls.enablePan = this.view !== "explore";
     controls.enableRotate = this.view !== "plan";
-    if (this.view !== "explore") {
+    if (this.view !== "explore" && !this.focused) {
       controls.minPolarAngle = 0;
       controls.maxPolarAngle = MathUtils.degToRad(this.view === "plan" ? 0 : 88);
       controls.minAzimuthAngle = this.view === "plan" ? 0 : -Infinity;
@@ -697,6 +708,7 @@ export class Stage {
       this.controls.dampingFactor = 1 - 0.92 ** (Math.min(elapsed, 100) / (1000 / 60));
       this.controls.update();
     }
+    if (this.arrivals.size) this.advanceArrivals();
     this.lookFrom(this.camera.position);
 
     if (this.samples < 0) {
@@ -761,6 +773,16 @@ export class Stage {
     this.camera.translateY(Math.sin(angle) * radius);
     this.camera.lookAt(this.controls.target);
     this.camera.updateMatrixWorld();
+  }
+
+  private advanceArrivals() {
+    for (const [model, start] of this.arrivals) {
+      const t = Math.min(1, (performance.now() - start) / (ARRIVAL_SECONDS * 1000));
+      // It slows down as it gets to its size. A scale of zero has no inverse.
+      model.root.scale.setScalar(model.item.scale * Math.max(0.01, 1 - (1 - t) ** 4));
+      if (t === 1) this.arrivals.delete(model);
+    }
+    this.invalidate();
   }
 
   private advanceTravel() {

@@ -9,11 +9,15 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 > **© 2026 Diego Trigo Iglesias. Todos los derechos reservados.**
 > Este repositorio es público para poder verlo, no para copiarlo. No está permitido copiar, modificar, redistribuir, vender ni presentar como propio este proyecto, entero o en parte, sin mi permiso por escrito. [Más detalles](#derechos-de-autor).
 
+![La portada: qué se puede hacer a la izquierda y una sala que se decora sola a la derecha](docs/home.webp)
+
 ![Un salón en el editor, con los materiales y los colores del sofá a la derecha](docs/editor.jpg)
 
 ## Qué se puede hacer
 
-**Partir de una foto.** Haz una foto de tu habitación con el móvil o elige una que tengas, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, las puertas y las ventanas, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. El suelo y las paredes también toman su color. Los cuadros y las alfombras conservan su imagen. Ningún mueble queda dentro de otro: las sillas rodean su mesa, y lo que no tiene un sitio lógico se deja fuera. Al empezar ves la sala desde donde se hizo la foto. Si se le escapa algo, lo señalas tú con un recuadro sobre la foto. Si la foto es de una esquina, un botón busca la arista entre las dos paredes. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
+**Entenderla al entrar.** La portada enseña el programa en marcha: una sala vacía se amuebla, cambia de telas, se pinta y se ve en plano y de noche. No es un vídeo, es la propia aplicación, y cada paso se puede abrir. Desde ahí haces una foto, empiezas de cero, sigues con esa sala o vuelves a la tuya.
+
+**Partir de una foto.** Haz una foto de tu habitación con el móvil o elige una que tengas, vacía o con muebles. Casa 3D busca la pared del fondo y te propone sus cuatro esquinas para que las corrijas si hace falta. Después encuentra los muebles, las puertas y las ventanas, calcula dónde están y cuánto miden, y construye cada uno con esas medidas y los colores de la foto. El suelo y las paredes también toman su color. Los cuadros y las alfombras conservan su imagen. Ningún mueble queda dentro de otro: las sillas rodean su mesa, y lo que no tiene un sitio lógico se deja fuera. La vista «Dentro» la enseña desde donde se hizo la foto. Si se le escapa algo, lo señalas tú con un recuadro sobre la foto. Si la foto es de una esquina, un botón busca la arista entre las dos paredes. Antes de crear la sala eliges qué se queda, o la dejas vacía para decorarla desde cero.
 
 **Decorarla.**
 
@@ -28,7 +32,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 - Añadir un artículo desde su foto: Casa 3D propone qué es, te deja elegir la forma más parecida, toma sus colores y crea la pieza con las medidas que indiques.
 - Guardar esos artículos en «Mis artículos» para usarlos en otras habitaciones.
 - Cambiar el suelo y las medidas de la sala.
-- Alternar entre la vista 3D, el plano, el día y la noche.
+- Verla desde fuera, desde dentro, en plano, de día y de noche.
 - Guardar varias habitaciones, que se quedan en el navegador, y seguir sin conexión después de la primera visita.
 - Deshacer y rehacer, y llevarte una copia de todo a otro equipo.
 
@@ -46,7 +50,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 
 <img src="docs/mobile.webp" alt="El mismo editor en un móvil: el sofá de cerca y sus muestras debajo" width="300">
 
-**Empezar por el salón de ejemplo.** Tiene 20 objetos escaneados que se mueven como los demás. El sofá, la butaca, los cojines, las mesas, la estantería, el flexo y el jarrón también cambian de color y de material.
+**Probar con objetos escaneados.** El salón de «Más formas de empezar» tiene 20 objetos escaneados que se mueven como los demás. El sofá, la butaca, los cojines, las mesas, la estantería, el flexo y el jarrón también cambian de color y de material.
 
 | Día                                                            | Noche                                                                 |
 | -------------------------------------------------------------- | --------------------------------------------------------------------- |
