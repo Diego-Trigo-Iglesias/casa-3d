@@ -1150,7 +1150,8 @@ export const customObjects: CustomObject[] = [
 export const catalog: (HomeObject | CustomObject)[] = [...customObjects, ...objects];
 
 export const findObject = (id: string) => objects.find((object) => object.id === id);
-export const findPiece = (id: string) => catalog.find((piece) => piece.id === id);
+const byId = new Map(catalog.map((piece) => [piece.id, piece]));
+export const findPiece = (id: string) => byId.get(id);
 /** Basic piece that stands for this one in the rules about furniture. */
 export const kindOf = (id: string) => customObjects.find((piece) => piece.id === id)?.like ?? id;
 /** Tells apart the scanned models from the pieces built to measure with the same name. */

@@ -5,6 +5,7 @@ import { readFile, writeBackup } from "./design/backup";
 import { isLink, readLink, writeLink } from "./design/link";
 import { History } from "./design/design";
 import type { Design } from "./design/design";
+import { separate } from "./design/placement";
 import { Stage } from "./scene/Stage";
 import type { View } from "./scene/Stage";
 import type { TimeOfDay } from "./scene/lighting";
@@ -46,12 +47,28 @@ const takeLink = async () => {
 /** The browser can take seconds to open its storage: the scene is prepared meanwhile. */
 const loading = rooms.load();
 let history = new History(studio);
+/**
+ * Opens a room to be changed. Those kept by earlier versions may have a piece inside another one: they are
+ * taken apart, and undoing leaves them as they were.
+ */
+const openHistory = (design: Design) => {
+  const opened = new History(design);
+  opened.commit(separate(design));
+  return opened;
+};
+/** Shown once the room is on screen. */
+const tellSeparated = () => {
+  if (history.canUndo)
+    notify(
+      "Había muebles unos dentro de otros y los he separado. La flecha de deshacer los deja como estaban.",
+    );
+};
 /** Returns whether the person already had a room, or came with a link to one. */
 const openLast = async () => {
   const last = await loading;
   const shared = await takeLink();
   const saved = shared ? await rooms.add(shared.design, shared.name || undefined) : last;
-  history = new History(saved?.design ?? studio);
+  history = openHistory(saved?.design ?? studio);
   return saved !== null;
 };
 
@@ -121,12 +138,14 @@ const enter = (design: Design) => {
   startDialog.close();
   editor?.openPanel(null);
   setView("explore");
-  history = new History(design);
+  history = openHistory(design);
+  tellSeparated();
   void render();
 };
 const begin = (design: Design, name?: string) => {
-  void rooms.add(design, name);
-  enter(design);
+  const apart = separate(design);
+  void rooms.add(apart, name);
+  enter(apart);
 };
 rooms.onOpen(({ design }) => enter(design));
 
@@ -219,6 +238,7 @@ const start = async () => {
     notify,
   });
   await render();
+  tellSeparated();
 };
 
 timeButton.addEventListener("click", () => setTime(body.dataset.time === "night" ? "day" : "night"));
@@ -227,7 +247,7 @@ get("undo").addEventListener("click", () => travel("undo"));
 get("redo").addEventListener("click", () => travel("redo"));
 get("open-start").addEventListener("click", openStart);
 startDialog.addEventListener("close", () => {
-  if (!editor?.isOpen() && !document.querySelector("dialog[open]"))
+  if (!editor?.isOpen() && !message.textContent && !document.querySelector("dialog[open]"))
     notify("Toca un mueble, una pared o el suelo para cambiarlo. Arrastra para mirar alrededor.");
 });
 get("start-empty").addEventListener("click", () => {

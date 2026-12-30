@@ -2,6 +2,7 @@ import { findPiece, kindOf } from "../data/objects";
 import type { Vec3 } from "../data/objects";
 import { sizeOf } from "./design";
 import type { Design, Item, RoomSpec } from "./design";
+import { clashOf, TOLERANCE } from "./zones";
 
 /** The back wall never moves, so the camera keeps its place. */
 export const BACK = -2.2;
@@ -121,59 +122,7 @@ export const WALL_PULL: Record<string, number> = {
 const AT_WALL = 0.2;
 
 /** Rugs do not get in the way of furniture. */
-const isObstacle = (item: Item) => mountOf(item) === "floor" && sizeOf(item)[1] > 0.05;
-
-/** Place for a new piece: the free spot closest to where it was going, or that same place if all is taken. */
-export const settleInGap = (item: Item, { room, items }: Design): Item => {
-  const wanted = settle(item, room);
-  const isHung = mountOf(item) === "wall";
-  const isBacked = (WALL_PULL[kindOf(item.id)] ?? 0) >= AT_WALL;
-  if (!isHung && !isObstacle(item)) return wanted;
-  // Curtains go in front of a window.
-  const isPair = (other: Item) =>
-    [item, other].some(({ id }) => id === "curtain") &&
-    [item, other].some(({ id }) => findPiece(id)!.opening === "glass");
-  const rivals = items.filter(
-    (other) => isObstacle(other) || ((isHung || isBacked) && mountOf(other) === "wall" && !isPair(other)),
-  );
-  // On the walls the height also counts: a shelf fits above a sofa, but not across a wardrobe.
-  const isFree = (spot: Item) =>
-    rivals.every((other) => {
-      const [half, taken] = [footprint(spot), footprint(other)];
-      const [x, y, z] = spot.position;
-      const [otherX, otherY, otherZ] = other.position;
-      const isApart = y >= otherY + sizeOf(other)[1] || otherY >= y + sizeOf(spot)[1];
-      return (
-        Math.abs(x - otherX) >= half.x + taken.x ||
-        Math.abs(z - otherZ) >= half.z + taken.z ||
-        ((isHung || mountOf(other) === "wall") && isApart)
-      );
-    });
-  const { left, right, back, front } = roomBounds(room);
-  const spots = [wanted];
-  for (let x = left; x <= right; x += 0.25)
-    for (let z = back; z <= front; z += 0.25) {
-      const isInside = x > left && x < right && z > back && z < front;
-      if (isHung && isInside) continue;
-      spots.push(settle({ ...item, position: [x, item.position[1], z] }, room));
-    }
-  const distance = ({ position: [x, , z] }: Item) =>
-    Math.hypot(x - wanted.position[0], z - wanted.position[2]);
-  const closest = (places: Item[]) => places.sort((a, b) => distance(a) - distance(b)).find(isFree);
-  const [width, , deep] = sizeOf(item);
-  const backed: Item[] = [];
-  if (isBacked) {
-    // Against a wall, looking into the room. Not the front one: the room is seen from there.
-    for (let x = left + width / 2; x <= right - width / 2 + 0.001; x += 0.1)
-      backed.push({ ...wanted, yaw: 0, position: [x, 0, back + deep / 2] });
-    for (let z = back + width / 2; z <= front - width / 2 + 0.001; z += 0.1)
-      backed.push(
-        { ...wanted, yaw: 90, position: [left + deep / 2, 0, z] },
-        { ...wanted, yaw: 270, position: [right - deep / 2, 0, z] },
-      );
-  }
-  return closest(backed) ?? closest(spots) ?? wanted;
-};
+export const isObstacle = (item: Item) => mountOf(item) === "floor" && sizeOf(item)[1] > 0.05;
 
 /** Point of the room in the axes of a piece. */
 const toLocal = (item: Item, [x, , z]: Vec3) => {
@@ -193,6 +142,159 @@ export const ridersOf = (items: Item[], support: Item) => {
     const [x, z] = toLocal(support, item.position);
     return above > 0.03 && above < height + 0.05 && Math.abs(x) <= width / 2 && Math.abs(z) <= depth / 2;
   });
+};
+
+/** Metres that two pieces share, leaving aside what stands on the other one. */
+export const clash = (a: Item, b: Item) => {
+  // Most pairs are far apart: this is what keeps the search for a gap short.
+  const [[widthA, , depthA], [widthB, , depthB]] = [sizeOf(a), sizeOf(b)];
+  const reach = (Math.hypot(widthA, depthA) + Math.hypot(widthB, depthB)) / 2;
+  if (Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2]) >= reach) return 0;
+  if (ridersOf([a], b).length || ridersOf([b], a).length) return 0;
+  // A bowl holds an apple, and a book lies on another.
+  const isStacked =
+    mountOf(a) === "surface" && mountOf(b) === "surface" && Math.abs(a.position[1] - b.position[1]) > 0.02;
+  return isStacked ? 0 : clashOf(a, b);
+};
+const isFree = (item: Item, others: Item[], slack = 1e-9) =>
+  others.every((other) => other.uid === item.uid || clash(item, other) <= slack);
+
+const isBacked = (item: Item) => (WALL_PULL[kindOf(item.id)] ?? 0) >= AT_WALL;
+/** Places with its back against a wall, looking into the room. Not the front one: the room is seen from there. */
+const placesAtWall = (item: Item, room: RoomSpec): Item[] => {
+  const { left, right, back, front } = roomBounds(room);
+  const [width, , deep] = sizeOf(item);
+  const places: Item[] = [];
+  for (let x = left + width / 2; x <= right - width / 2 + 0.001; x += 0.1)
+    places.push({ ...item, yaw: 0, position: [x, 0, back + deep / 2] });
+  for (let z = back + width / 2; z <= front - width / 2 + 0.001; z += 0.1)
+    places.push(
+      { ...item, yaw: 90, position: [left + deep / 2, 0, z] },
+      { ...item, yaw: 270, position: [right - deep / 2, 0, z] },
+    );
+  return places;
+};
+const STEP = 0.125;
+/** Places all over the room, or along its walls for what hangs. */
+const placesInRoom = (item: Item, room: RoomSpec): Item[] => {
+  const { left, right, back, front } = roomBounds(room);
+  const isHung = mountOf(item) === "wall";
+  const places: Item[] = [];
+  for (let x = left; x <= right; x += STEP)
+    for (let z = back; z <= front; z += STEP) {
+      const isInside = x > left && x < right && z > back && z < front;
+      if (isHung && isInside) continue;
+      places.push(
+        settle({ ...item, position: [x, mountOf(item) === "surface" ? 0 : item.position[1], z] }, room),
+      );
+    }
+  return places;
+};
+/** Places on the same shelf or table. */
+const placesOn = (item: Item, support: Item): Item[] => {
+  const [width, , depth] = sizeOf(support);
+  const half = footprint({ ...item, yaw: item.yaw - support.yaw });
+  const angle = radians(support.yaw);
+  const places: Item[] = [];
+  for (let x = half.x - width / 2; x <= width / 2 - half.x + 0.001; x += 0.04)
+    for (let z = half.z - depth / 2; z <= depth / 2 - half.z + 0.001; z += 0.04)
+      places.push({
+        ...item,
+        position: [
+          support.position[0] + x * Math.cos(angle) + z * Math.sin(angle),
+          item.position[1],
+          support.position[2] - x * Math.sin(angle) + z * Math.cos(angle),
+        ],
+      });
+  return places;
+};
+
+/** The free place closest to where a piece is, or nothing if the room is full. */
+const findGap = (item: Item, { room, items }: Design, isAtWall: boolean): Item | null => {
+  const others = items.filter(({ uid }) => uid !== item.uid);
+  const support = others.find((other) => ridersOf([item], other).length);
+  const groups = [
+    ...(support ? [placesOn(item, support)] : []),
+    ...(isAtWall ? [placesAtWall(item, room)] : []),
+    placesInRoom(item, room),
+    // Turned, it may still fit.
+    ...(isBacked(item) ? [placesAtWall(item, room)] : []),
+  ];
+  const distance = ({ position: [x, , z] }: Item) => Math.hypot(x - item.position[0], z - item.position[2]);
+  for (const places of groups) {
+    const free = places.sort((a, b) => distance(a) - distance(b)).find((place) => isFree(place, others));
+    if (free) return free;
+  }
+  return null;
+};
+
+/** Place for a new piece: the free spot closest to where it was going, or that same place if all is taken. */
+export const settleInGap = (item: Item, design: Design): Item => {
+  const wanted = settle(item, design.room);
+  const [x, y, z] = wanted.position;
+  // Beside the small things that are already there, not on top of them.
+  const below = design.items.filter((other) => {
+    const half = footprint(other);
+    const isUnder = Math.abs(x - other.position[0]) < half.x && Math.abs(z - other.position[2]) < half.z;
+    return isUnder && mountOf(other) === "surface" && other.position[1] < y;
+  });
+  if (mountOf(item) === "surface")
+    wanted.position = [x, Math.min(y, ...below.map(({ position }) => position[1])), z];
+  if (!isBacked(item) && isFree(wanted, design.items)) return wanted;
+  return findGap(wanted, design, isBacked(item)) ?? wanted;
+};
+
+const isAtWall = ({ yaw, position: [x, , z], ...item }: Item, room: RoomSpec) => {
+  const { left, right, back } = roomBounds(room);
+  const deep = sizeOf({ yaw, position: [x, 0, z], ...item })[2] / 2;
+  const gap = { 0: z - back, 90: x - left, 270: right - x }[yaw];
+  return gap !== undefined && gap - deep < 0.1;
+};
+/**
+ * Changes a piece without leaving it inside another one: if there is something there, it goes to the closest free
+ * place, with whatever stands on it. `fixed`: what is not going to move later.
+ */
+export const updateApart = (design: Design, changed: Item, fixed = design.items): Design => {
+  const updated = updateItem(design, changed);
+  const item = updated.items.find(({ uid }) => uid === changed.uid)!;
+  const before = design.items.find(({ uid }) => uid === changed.uid)!;
+  const riders = new Set(ridersOf(design.items, before).map(({ uid }) => uid));
+  const others = (items: Item[]) => items.filter(({ uid }) => uid !== item.uid && !riders.has(uid));
+  if (isFree(item, others(fixed), TOLERANCE)) return updated;
+  const find = (items: Item[]) =>
+    findGap(item, { ...design, items: others(items) }, isBacked(item) && isAtWall(item, design.room));
+  // Better where nothing else has to move.
+  const gap = find(design.items) ?? find(fixed);
+  return gap ? updateItem(design, gap) : updated;
+};
+
+/** The largest things stay where they are, and the smaller ones look for a place around them. */
+const turnOf = (item: Item) => {
+  const { mount, opening } = findPiece(item.id)!;
+  if (opening) return 0;
+  if (item.id === "curtain") return 1;
+  if (mount === "floor") return kindOf(item.id) === "chair" ? 3 : 2;
+  return { wall: 4, ceiling: 5, surface: 6 }[mount];
+};
+/** Whether a piece is somewhere else in a design. */
+export const isMoved = ({ uid, position, yaw }: Item, { items }: Design) => {
+  const after = items.find((item) => item.uid === uid)!;
+  return (
+    after.yaw !== yaw || Math.hypot(...position.map((side, axis) => side - after.position[axis]!)) > TOLERANCE
+  );
+};
+/** Leaves no piece inside another one, as long as they fit. The same design when nothing has to move. */
+export const separate = (design: Design): Design => {
+  const area = (item: Item) => sizeOf(item)[0] * sizeOf(item)[2];
+  const order = [...design.items].sort((a, b) => turnOf(a) - turnOf(b) || area(b) - area(a));
+  const done = new Set<string>();
+  return order.reduce((result, { uid }) => {
+    const item = result.items.find((other) => other.uid === uid)!;
+    const fixed = result.items.filter((other) => done.has(other.uid));
+    done.add(uid);
+    const apart = updateApart(result, item, fixed);
+    return isMoved(item, apart) ? apart : result;
+  }, design);
 };
 
 /** The curtains in front of a window move with it. */

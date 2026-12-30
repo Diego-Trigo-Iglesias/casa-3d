@@ -2,22 +2,14 @@ import { findPiece, kindOf } from "../data/objects";
 import { isFitted } from "./quote";
 import { sizeOf } from "./design";
 import type { Design, Item } from "./design";
-import { roomBounds } from "./placement";
+import { isObstacle, roomBounds } from "./placement";
+import { clashOf, cornersOf, overlap, zone, zonesOf } from "./zones";
+import type { Zone } from "./zones";
 
 export interface Warning {
   /** Piece that has to be moved or changed. */
   uid: string;
   text: string;
-}
-
-/** Rectangle on the floor. */
-interface Zone {
-  x: number;
-  z: number;
-  width: number;
-  depth: number;
-  /** Radians. */
-  turn: number;
 }
 
 /** Metres. People go through a narrower gap sideways. */
@@ -26,43 +18,6 @@ const PASSAGE = 0.6;
 const SLACK = 0.05;
 const CELL = 0.1;
 
-const zone = (item: Item, [x, z]: [x: number, z: number], width: number, depth: number): Zone => {
-  const turn = (item.yaw * Math.PI) / 180;
-  return {
-    x: item.position[0] + x * Math.cos(turn) + z * Math.sin(turn),
-    z: item.position[2] - x * Math.sin(turn) + z * Math.cos(turn),
-    width,
-    depth,
-    turn,
-  };
-};
-const cornersOf = ({ x, z, width, depth, turn }: Zone) =>
-  [-0.5, 0.5].flatMap((i) =>
-    [-0.5, 0.5].map((j) => {
-      const [across, along] = [i * width, j * depth];
-      return [
-        x + across * Math.cos(turn) + along * Math.sin(turn),
-        z - across * Math.sin(turn) + along * Math.cos(turn),
-      ] as const;
-    }),
-  );
-/** Least distance that would separate them, or nothing if they do not touch. */
-const overlap = (a: Zone, b: Zone) => {
-  const axes = [a.turn, b.turn].flatMap((turn) => [
-    [Math.cos(turn), -Math.sin(turn)] as const,
-    [Math.sin(turn), Math.cos(turn)] as const,
-  ]);
-  const depths = axes.map(([x, z]) => {
-    const [first, second] = [a, b].map((one) =>
-      cornersOf(one).map((corner) => corner[0] * x + corner[1] * z),
-    );
-    return (
-      Math.min(Math.max(...first!), Math.max(...second!)) -
-      Math.max(Math.min(...first!), Math.min(...second!))
-    );
-  });
-  return Math.max(0, Math.min(...depths));
-};
 const distanceTo = ({ x, z, width, depth, turn }: Zone, px: number, pz: number) => {
   const [dx, dz] = [px - x, pz - z];
   const across = Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) - width / 2;
@@ -70,24 +25,8 @@ const distanceTo = ({ x, z, width, depth, turn }: Zone, px: number, pz: number) 
   return Math.hypot(Math.max(0, across), Math.max(0, along));
 };
 
-/** Floor that a piece takes. A corner sofa leaves its corner free. */
-const zonesOf = (item: Item): Zone[] => {
-  const [width, , depth] = sizeOf(item);
-  if (!item.id.startsWith("chaise")) return [zone(item, [0, 0], width, depth)];
-  const back = Math.min(0.95, depth * 0.62);
-  const long = Math.min(1.1, width * 0.4);
-  const side = item.id === "chaise-right" ? 1 : -1;
-  return [
-    zone(item, [0, (back - depth) / 2], width, back),
-    zone(item, [(side * (width - long)) / 2, 0], long, depth),
-  ];
-};
-
 const categoryOf = ({ id }: Item) => findPiece(id)!.category;
 const nameOf = ({ id }: Item) => findPiece(id)!.name;
-const isObstacle = (item: Item) =>
-  // An arc lamp only takes the floor of its foot.
-  findPiece(item.id)!.mount === "floor" && sizeOf(item)[1] > 0.05 && item.id !== "arc-lamp";
 const isSeat = (item: Item) => categoryOf(item) === "asientos" && kindOf(item.id) !== "sofa";
 
 /** Free metres that each piece needs in front, to open its doors or its drawers. */
@@ -132,11 +71,9 @@ export const checkFit = ({ room, items }: Design): Warning[] => {
     if (isOut) warn(item, `${nameOf(item)}: es más grande que la habitación.`);
   }
 
-  obstacles.forEach(({ item, zones }, i) => {
-    for (const { item: other, zones: taken } of obstacles.slice(i + 1)) {
-      const isTucked = [item, other].some(isSeat) && [item, other].some((one) => categoryOf(one) === "mesas");
-      const depth = Math.max(...zones.flatMap((a) => taken.map((b) => overlap(a, b))));
-      if (!isTucked && depth > SLACK)
+  obstacles.forEach(({ item }, i) => {
+    for (const { item: other } of obstacles.slice(i + 1)) {
+      if (clashOf(item, other) > SLACK)
         warn(
           other,
           nameOf(other) === nameOf(item)
