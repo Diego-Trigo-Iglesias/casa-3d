@@ -21,7 +21,18 @@ import {
   WALLS,
 } from "../design/design";
 import type { Article, Covering, Design, Floor, Item, RoomSpec, Wall } from "../design/design";
-import { BACK, canHold, removeItem, settle, settleInGap, updateItem, updateRoom } from "../design/placement";
+import {
+  BACK,
+  canHold,
+  isMoved,
+  removeItem,
+  separate,
+  settle,
+  settleInGap,
+  updateApart,
+  updateItem,
+  updateRoom,
+} from "../design/placement";
 import { checkFit } from "../design/fit";
 import { curtainFor, isWindow } from "../design/openings";
 import { openImage, toPhoto } from "../photo/image";
@@ -143,9 +154,18 @@ export const createEditor = ({ stage, design, roomName, commit, goInside, notify
     refreshRoom();
   };
 
+  /** Keeps a change of a piece, which never ends up inside another one. */
+  const keep = (item: Item) => {
+    const changed = updateApart(design(), item);
+    // The curtains of a window go with it, and the furniture leaves them their place.
+    const apart = isWindow(item) ? separate(changed) : changed;
+    commit(apart);
+    if (isMoved(settle(item, apart.room), apart))
+      notify("Ahí chocaba con otra cosa: está en el hueco libre más cercano.");
+  };
   const change = (edit: Partial<Item>) => {
     const item = current();
-    if (item) commit(updateItem(design(), { ...item, ...edit }));
+    if (item) keep({ ...item, ...edit });
   };
   const fitted = createFitted(design, roomName, change);
   const preview = (edit: Partial<Item>) => {
@@ -155,8 +175,9 @@ export const createEditor = ({ stage, design, roomName, commit, goInside, notify
     stage.preview(draft);
   };
   const keepDraft = () => {
-    if (draft) commit(draft);
+    const item = draft?.items.find(({ uid }) => uid === selected);
     draft = null;
+    if (item) keep(item);
   };
 
   const add = (id: string, extra: Partial<Item> = {}) => {
@@ -179,7 +200,7 @@ export const createEditor = ({ stage, design, roomName, commit, goInside, notify
     // Curtains go to the window that is being edited.
     if (id === "curtain" && base && isWindow(base)) {
       const curtain = { ...curtainFor(base, design().room), ...extra };
-      commit({ ...design(), items: [...design().items, curtain] });
+      commit(separate({ ...design(), items: [...design().items, curtain] }));
       return select(curtain.uid);
     }
     const item = createItem(id, [x, heights[mount], mount === "wall" ? BACK : z], extra);
@@ -197,7 +218,7 @@ export const createEditor = ({ stage, design, roomName, commit, goInside, notify
     const isOnSide = findPiece(item.id)!.mount === "wall" && item.yaw % 180 !== 0;
     const shift = sizeOf(item)[0] + 0.05;
     const position: Vec3 = isOnSide ? [x, y, z + shift] : [x + shift, y, z];
-    const copy = settle({ ...item, uid: crypto.randomUUID(), position }, design().room);
+    const copy = settleInGap({ ...item, uid: crypto.randomUUID(), position }, design());
     commit({ ...design(), items: [...design().items, copy] });
     select(copy.uid);
   };
@@ -372,7 +393,7 @@ export const createEditor = ({ stage, design, roomName, commit, goInside, notify
     get("swaps").replaceChildren(
       ...similar.map((other) => {
         const button = pieceButton(thumb(other.id), nameOf(other), () =>
-          commit(updateItem(design(), swapPiece(current()!, other.id))),
+          keep(swapPiece(current()!, other.id)),
         );
         button.setAttribute("aria-pressed", String(other.id === item.id));
         return button;
@@ -599,7 +620,7 @@ export const createEditor = ({ stage, design, roomName, commit, goInside, notify
     if (!axis) return;
     const { room } = design();
     const side = Number.isNaN(valueAsNumber) ? room[axis] : clamp(valueAsNumber, ROOM_LIMITS[axis]);
-    commit(updateRoom(design(), { ...room, [axis]: side }));
+    commit(separate(updateRoom(design(), { ...room, [axis]: side })));
     refresh();
   });
   get("paint-all").addEventListener("click", () =>

@@ -24,6 +24,7 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 - Choose from 7 rug designs and 9 prints for the pictures, or use your own image.
 - Place doors and windows: they open their hole in the wall, carry their curtains and decide where the sun comes in.
 - Drag, rotate, duplicate and remove. What stands on a table or a shelf moves with it.
+- Move things without leaving one inside another: what collides goes to the closest free spot, also in rooms kept by earlier versions.
 - Swap a sofa, a chair or a table for another of its shapes without losing its colour or size.
 - Start with an empty room made to measure and give each wall its own colour and finish: paint, wallpaper, wood, mouldings, tiles, stone or brick.
 - Add an article from its photo: Casa 3D suggests what it is, lets you pick the closest shape, takes its colours and builds the piece with the measurements you give.
