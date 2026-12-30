@@ -22,6 +22,7 @@ Convierte la foto de una habitación en una versión en 3D que puedes recorrer, 
 - Elegir entre 7 diseños de alfombra y 9 láminas para los cuadros, o poner una imagen tuya.
 - Poner puertas y ventanas: abren su hueco en la pared, llevan sus cortinas y deciden por dónde entra el sol.
 - Arrastrar, girar, duplicar y quitar. Lo que está sobre una mesa o una balda se mueve con ella.
+- Mover sin que nada acabe dentro de otro mueble: lo que choca va al hueco libre más cercano, también en las habitaciones guardadas con versiones anteriores.
 - Cambiar un sofá, una silla o una mesa por otra de sus formas sin perder el color ni las medidas.
 - Empezar con una habitación vacía a medida y dar a cada pared su color y su acabado: pintura, papel pintado, madera, molduras, azulejo, piedra o ladrillo.
 - Añadir un artículo desde su foto: Casa 3D propone qué es, te deja elegir la forma más parecida, toma sus colores y crea la pieza con las medidas que indiques.
