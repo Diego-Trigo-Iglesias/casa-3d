@@ -57,7 +57,10 @@ export const createRooms = (notify: (text: string) => void) => {
   };
 
   const refresh = () => {
+    get("start-close").hidden = !current;
+    get("start-close").textContent = `Seguir con «${current?.name}»`;
     get("rooms").hidden = !rooms.length;
+    get("rooms-title").textContent = `Mis habitaciones (${rooms.length})`;
     get("rooms-list").replaceChildren(
       ...rooms.map((room) => {
         const row = document.createElement("li");

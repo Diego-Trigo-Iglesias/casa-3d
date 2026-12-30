@@ -1,5 +1,6 @@
 import "./style.css";
 import { findPiece } from "./data/objects";
+import { demoRoom } from "./data/demo";
 import { emptyDesign, salon, studio } from "./data/salon";
 import { readFile, writeBackup } from "./design/backup";
 import { isLink, readLink, writeLink } from "./design/link";
@@ -11,6 +12,7 @@ import type { View } from "./scene/Stage";
 import type { TimeOfDay } from "./scene/lighting";
 import { download, get, plainText } from "./ui/dom";
 import { showComparison } from "./ui/compare";
+import { createDemo } from "./ui/demo";
 import { createEditor } from "./ui/editor";
 import { createPhotoAssistant } from "./ui/photo";
 import { createRooms } from "./ui/rooms";
@@ -63,13 +65,13 @@ const tellSeparated = () => {
       "Había muebles unos dentro de otros y los he separado. La flecha de deshacer los deja como estaban.",
     );
 };
-/** Returns whether the person already had a room, or came with a link to one. */
+/** Prepares the last room of the person, or the one of the link they came with. Returns whether it was a link. */
 const openLast = async () => {
   const last = await loading;
   const shared = await takeLink();
   const saved = shared ? await rooms.add(shared.design, shared.name || undefined) : last;
   history = openHistory(saved?.design ?? studio);
-  return saved !== null;
+  return shared !== null;
 };
 
 let stage: Stage | null = null;
@@ -113,6 +115,7 @@ const coveredShare = () => {
 };
 
 const setTime = (time: TimeOfDay) => {
+  if (body.dataset.time === time) return;
   body.dataset.time = time;
   timeButton.setAttribute("aria-pressed", String(time === "night"));
   void stage?.setTime(time);
@@ -124,20 +127,37 @@ const setView = (view: View) => {
   editor?.endZoom();
   stage?.setView(view);
 };
-const goInside = () => {
-  if (body.dataset.view !== "explore") setView("explore");
+/** From above, a piece cannot be seen up close. */
+const leavePlan = () => {
+  if (body.dataset.view === "plan") setView("orbit");
 };
 
+const demo = createDemo({
+  show: (design) => stage?.show(design),
+  // What stays the same is left alone: the person may be turning the room.
+  setView: (view) => {
+    if (body.dataset.view !== view) setView(view);
+  },
+  setTime,
+});
+/** The way in: what this is, what can be done and the rooms that there are. */
 const openStart = () => {
   get("start-error").textContent = "";
+  editor?.openPanel(null);
   rooms.refresh();
-  startDialog.showModal();
+  if (!startDialog.open) startDialog.show();
+  void demo.start();
+};
+const leaveStart = () => {
+  demo.stop();
+  startDialog.close();
+  setTime("day");
+  setView("orbit");
 };
 /** Changes to another room, with nothing to undo yet. */
 const enter = (design: Design) => {
-  startDialog.close();
+  leaveStart();
   editor?.openPanel(null);
-  setView("explore");
   history = openHistory(design);
   tellSeparated();
   void render();
@@ -162,9 +182,10 @@ const onFile = (id: string, use: (file: File) => Promise<void>) => {
   });
 };
 const usePhoto = async (file: File) => {
+  // The detector needs the whole device.
+  demo.stop();
   try {
     await openPhoto(file);
-    startDialog.close();
   } catch (error) {
     console.warn("[casa-3d] Imagen no válida", error);
     get("start-error").textContent = "No se pudo abrir esa imagen. Prueba con un archivo JPG o PNG.";
@@ -183,19 +204,19 @@ onFile("project-file", async (file) => {
   const [last, ...rest] = backup.rooms;
   for (const { name, design } of rest.reverse()) await rooms.add(design, name || undefined);
   if (last) begin(last.design, last.name || undefined);
-  else startDialog.close();
+  else rooms.refresh();
   if (rest.length || backup.articles.length)
     notify(`Recuperado: ${backup.rooms.length} habitaciones y ${backup.articles.length} artículos.`);
 });
 
 const showWithoutScene = () => {
   body.dataset.state = "unsupported";
+  startDialog.close();
   message.textContent =
     "Tu navegador no puede mostrar la escena 3D. Prueba a activar la aceleración por hardware o a usar otro navegador.";
 };
 
 const start = async () => {
-  let hasRoom = false;
   // Nothing can be changed until it is known what there was.
   body.inert = true;
   try {
@@ -205,9 +226,9 @@ const start = async () => {
       },
       ready: () => {
         body.dataset.state = "ready";
-        if (!hasRoom) openStart();
       },
       select: (uid, surface) => {
+        if (startDialog.open) return;
         if (uid) return editor?.select(uid);
         // The first touch outside a piece leaves it. The next one is for the wall.
         if (editor?.hasSelection()) return editor.select(null);
@@ -227,16 +248,17 @@ const start = async () => {
     showWithoutScene();
     return;
   }
-  hasRoom = await openLast();
+  const isShared = await openLast();
   body.inert = false;
   editor = createEditor({
     stage,
     design: () => history.current,
     roomName: rooms.name,
     commit,
-    goInside,
+    leavePlan,
     notify,
   });
+  if (!isShared) return openStart();
   await render();
   tellSeparated();
 };
@@ -246,7 +268,15 @@ viewInputs.forEach((input) => input.addEventListener("change", () => setView(inp
 get("undo").addEventListener("click", () => travel("undo"));
 get("redo").addEventListener("click", () => travel("redo"));
 get("open-start").addEventListener("click", openStart);
+/** Whether the room that was kept from another day has been seen already. */
+let isSeen = false;
+get("start-close").addEventListener("click", () => {
+  leaveStart();
+  if (!isSeen) tellSeparated();
+  void render();
+});
 startDialog.addEventListener("close", () => {
+  isSeen = true;
   if (!editor?.isOpen() && !message.textContent && !document.querySelector("dialog[open]"))
     notify("Toca un mueble, una pared o el suelo para cambiarlo. Arrastra para mirar alrededor.");
 });
@@ -255,10 +285,11 @@ get("start-empty").addEventListener("click", () => {
   // An empty room starts by its size and its colours.
   editor?.openSurface("size");
 });
-get("start-salon").addEventListener("click", () => {
-  rooms.leave();
-  enter(salon);
-});
+for (const [id, example] of Object.entries({ "start-example": demoRoom, "start-salon": salon }))
+  get(id).addEventListener("click", () => {
+    rooms.leave();
+    enter(example);
+  });
 const toFile = (text: string) => new Blob([text], { type: "application/json" });
 const fileName = () => plainText(rooms.name()).replace(/[^a-z0-9]+/g, "-") || "habitacion";
 get("export").addEventListener("click", () =>
@@ -328,6 +359,8 @@ document.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
+// Whoever comes with a link wants to see that room.
+if (isLink(location.hash)) startDialog.close();
 void start();
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   navigator.serviceWorker

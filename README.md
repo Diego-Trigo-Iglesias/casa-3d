@@ -11,11 +11,15 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 > **© 2026 Diego Trigo Iglesias. All rights reserved.**
 > This repository is public to be viewed, not to be copied. You may not copy, modify, redistribute, sell or present this project as your own, in whole or in part, without my written permission. [Details](#copyright).
 
+![The home page: what can be done on the left and a room that decorates itself on the right](docs/home.webp)
+
 ![A living room in the editor, with the materials and colours of the sofa on the right](docs/editor.jpg)
 
 ## What you can do
 
-**Start from a photo.** Take a picture of your room with your phone or choose one you have, empty or furnished. Casa 3D looks for the back wall and suggests its four corners, which you can correct. Then it finds the furniture, the doors and the windows, works out where they are and how big they are, and builds each one with those measurements and the colours of the photo. The floor and the walls take their colour too. Pictures and rugs keep their image. No piece ends up inside another: chairs go around their table, and what has no sensible place is left out. You start by looking at the room from where the photo was taken. If something is missed, you point it out by drawing a box on the photo. If the photo is of a corner, a button looks for the edge between the two walls. Before creating the room you choose what to keep, or leave it empty to decorate it from scratch.
+**Understand it on arrival.** The home page shows the program at work: an empty room gets its furniture, changes fabrics, is painted, and is seen as a floor plan and at night. It is not a video but the application itself, and each step can be opened. From there you take a photo, start from scratch, go on with that room or return to yours.
+
+**Start from a photo.** Take a picture of your room with your phone or choose one you have, empty or furnished. Casa 3D looks for the back wall and suggests its four corners, which you can correct. Then it finds the furniture, the doors and the windows, works out where they are and how big they are, and builds each one with those measurements and the colours of the photo. The floor and the walls take their colour too. Pictures and rugs keep their image. No piece ends up inside another: chairs go around their table, and what has no sensible place is left out. The «Dentro» (inside) view shows it from where the photo was taken. If something is missed, you point it out by drawing a box on the photo. If the photo is of a corner, a button looks for the edge between the two walls. Before creating the room you choose what to keep, or leave it empty to decorate it from scratch.
 
 **Decorate it.**
 
@@ -30,7 +34,7 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 - Add an article from its photo: Casa 3D suggests what it is, lets you pick the closest shape, takes its colours and builds the piece with the measurements you give.
 - Keep those articles in "Mis artículos" to use them in other rooms.
 - Change the floor and the size of the room.
-- Switch between the 3D view, the floor plan, day and night.
+- See it from outside, from inside, as a floor plan, by day and by night.
 - Keep several rooms, which stay in the browser, and work offline after the first visit.
 - Undo and redo, and take a copy of everything to another computer.
 
@@ -48,7 +52,7 @@ Turn a photo of a room into a 3D version you can walk around, redecorate and see
 
 <img src="docs/mobile.webp" alt="The same editor on a phone: the sofa up close with its samples below" width="300">
 
-**Start from the example room.** It has 20 scanned objects that move like any other piece. The sofa, the armchair, the cushions, the tables, the shelves, the desk lamp and the vase also change colour and material.
+**Try scanned objects.** The living room under «Más formas de empezar» (more ways to start) has 20 scanned objects that move like any other piece. The sofa, the armchair, the cushions, the tables, the shelves, the desk lamp and the vase also change colour and material.
 
 | Day                                                                 | Night                                                                       |
 | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |

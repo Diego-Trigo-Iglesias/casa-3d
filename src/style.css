@@ -302,10 +302,23 @@ a {
   outline-offset: 2px;
 }
 
+/* One way stands out: the camera where there is one. */
+@media (pointer: coarse) {
+  #take-photo + .button {
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--ink);
+  }
+}
+
 /* Computers have no camera to point at the room. */
 @media (pointer: fine) {
   #take-photo {
     display: none;
+  }
+
+  #photo-ways {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1165,6 +1178,218 @@ body:not([data-state="loading"]) .loader {
 
 [data-state="unsupported"] {
   background: #1d1a17 url("/poster.webp") center / cover;
+}
+
+/*
+ * The way in: the room on one side, with what is being shown below it, and what can be done on the other.
+ * Held upright, the room goes above.
+ */
+body:has(#start[open]) {
+  --start: clamp(340px, 38vw, 560px);
+  --start-side: clamp(20px, 4vw, 64px);
+  --demo: 80px;
+}
+
+body:has(#start[open]) :is(#scene, .loader) {
+  inset: 0 0 0 auto;
+  width: calc(100% - var(--start));
+  height: calc(100% - var(--demo));
+}
+
+body:has(#start[open]) .top {
+  z-index: 3;
+  left: var(--start-side);
+}
+
+body:has(#start[open]) .top h1 {
+  display: block;
+  padding-inline: 0;
+  background: none;
+}
+
+body:has(#start[open]) :is(.dock, .top > :not(h1), .panel),
+body:not(:has(#start[open])) #demo,
+body:not([data-state="ready"]) #demo {
+  display: none;
+}
+
+#start {
+  position: fixed;
+  z-index: 2;
+  inset: 0 auto 0 0;
+  align-content: safe center;
+  width: var(--start);
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 80px var(--start-side) 32px;
+  border: 0;
+  border-radius: 0;
+}
+
+#start h2 {
+  font-size: clamp(1.625rem, 3.6vw, 3.25rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+#start h2 + p {
+  max-width: 48ch;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: clamp(1rem, 1.3vw, 1.1875rem);
+  text-wrap: pretty;
+}
+
+#start .button {
+  min-height: 48px;
+  border-radius: 24px;
+}
+
+/* Whoever has a room most likely comes back for it. */
+#start-close:not([hidden]) ~ #photo-ways .button {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+#start .legal {
+  margin-top: 10px;
+  font-size: 0.8125rem;
+}
+
+#demo {
+  position: fixed;
+  z-index: 2;
+  inset: auto 0 0 var(--start);
+  height: var(--demo);
+  padding: 12px var(--start-side) 0;
+  background: #1d1a17;
+}
+
+#demo-text {
+  min-height: 1.5em;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.demo-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-bar button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+#demo-play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  padding: 0;
+}
+
+.is-playing .is-play,
+#demo:not(.is-playing) .is-pause {
+  display: none;
+}
+
+#demo-steps {
+  display: flex;
+  flex: 1;
+}
+
+#demo-steps button {
+  flex: 1;
+  height: 44px;
+  padding: 0 3px;
+}
+
+/* How much of each step has gone by. */
+#demo-steps button::before {
+  content: "";
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--accent) 0 0) no-repeat 0 / 0 100% rgb(246 241 234 / 28%);
+}
+
+#demo-steps button:hover::before {
+  background-color: rgb(246 241 234 / 50%);
+}
+
+#demo-steps .is-done::before {
+  background-size: 100% 100%;
+}
+
+.is-playing [aria-current="step"]::before {
+  animation: step var(--seconds) linear forwards;
+}
+
+@keyframes step {
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@media (orientation: portrait) {
+  body:has(#start[open]) {
+    /* What the choices leave, and never less than half of a phone. */
+    --above: max(48dvh, 100dvh - 480px);
+    --start-side: max(20px, 50vw - 280px);
+    --demo: 74px;
+  }
+
+  body:has(#start[open]) :is(#scene, .loader) {
+    inset: 0 0 auto;
+    width: 100%;
+    height: calc(var(--above) - var(--demo));
+  }
+
+  body:has(#start[open]) .top {
+    left: var(--gap);
+  }
+
+  body:has(#start[open]) .top h1 {
+    padding-inline: 18px;
+    background: var(--surface);
+  }
+
+  #start {
+    inset: var(--above) 0 0;
+    align-content: start;
+    width: 100%;
+    height: auto;
+    padding-block: 14px max(24px, env(safe-area-inset-bottom));
+  }
+
+  #demo {
+    inset: calc(var(--above) - var(--demo)) 0 auto;
+    padding-top: 8px;
+  }
+
+  #demo-text {
+    font-size: 0.9375rem;
+  }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  #start {
+    align-content: start;
+    padding-top: 60px;
+  }
+
+  #start .button {
+    padding-inline: 6px;
+    font-size: 0.875rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

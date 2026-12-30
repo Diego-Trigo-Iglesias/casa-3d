@@ -30,7 +30,7 @@
     <meta property="og:image" content="https://diego-trigo-iglesias.github.io/casa-3d/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
   </head>
-  <body data-state="loading" data-time="day" data-view="explore">
+  <body data-state="loading" data-time="day" data-view="orbit">
     <canvas id="scene" aria-hidden="true"></canvas>
 
     <svg hidden>
@@ -55,6 +55,8 @@
         <symbol id="i-share" viewBox="0 0 24 24">
           <path d="M12 15V4.5M8.5 8 12 4.5 15.5 8M7 11.5H5.5V20h13v-8.5H17" />
         </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" /></symbol>
         <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11" /></symbol>
         <symbol id="i-turn" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19.5 4v4h-4" /></symbol>
         <symbol id="i-zoom" viewBox="0 0 24 24">
@@ -77,8 +79,8 @@
       </button>
       <fieldset class="segments" id="views">
         <legend>Vista</legend>
-        <label><input type="radio" name="view" value="explore" checked /><span>Dentro</span></label>
-        <label><input type="radio" name="view" value="orbit" /><span>Desde fuera</span></label>
+        <label><input type="radio" name="view" value="orbit" checked /><span>Desde fuera</span></label>
+        <label><input type="radio" name="view" value="explore" /><span>Dentro</span></label>
         <label><input type="radio" name="view" value="plan" /><span>Plano</span></label>
       </fieldset>
       <div class="top-actions">
@@ -286,32 +288,50 @@
       <button type="button" id="camera-close" class="button">Salir</button>
     </div>
 
-    <dialog id="start" aria-labelledby="start-title">
-      <h2 id="start-title">Tu habitación en 3D</h2>
-      <p>Sube una foto y prueba muebles, alfombras y colores antes de comprar.</p>
-      <label class="button primary" id="take-photo">
-        Hacer una foto
-        <input type="file" id="camera-file" accept="image/*" capture="environment" class="visually-hidden" />
-      </label>
-      <label class="button primary">
-        Subir una foto <input type="file" id="photo-file" accept="image/*" class="visually-hidden" />
-      </label>
+    <dialog id="start" aria-labelledby="start-title" open>
+      <h2 id="start-title">Decora tu habitación en 3D</h2>
+      <p>
+        Hazle una foto o empieza de cero. Prueba muebles, colores y materiales, y comprueba si caben antes de
+        comprar.
+      </p>
+      <button type="button" id="start-close" class="button primary" hidden></button>
+      <div class="pair" id="photo-ways">
+        <label class="button primary" id="take-photo">
+          Hacer una foto
+          <input
+            type="file"
+            id="camera-file"
+            accept="image/*"
+            capture="environment"
+            class="visually-hidden"
+          />
+        </label>
+        <label class="button primary">
+          Subir una foto <input type="file" id="photo-file" accept="image/*" class="visually-hidden" />
+        </label>
+      </div>
       <div class="pair">
         <button type="button" id="start-empty" class="button">Empezar vacía</button>
-        <button type="button" id="start-salon" class="button">Salón de ejemplo</button>
+        <button type="button" id="start-example" class="button">Decorar esta sala</button>
       </div>
-      <section id="rooms" aria-labelledby="rooms-title" hidden>
-        <h3 id="rooms-title">Mis habitaciones</h3>
+      <p class="error" id="start-error" role="alert"></p>
+      <p class="hint">Gratis y sin cuenta. La foto no sale de tu dispositivo.</p>
+      <details id="rooms" hidden>
+        <summary id="rooms-title">Mis habitaciones</summary>
         <ul id="rooms-list"></ul>
-      </section>
-      <label class="button">
-        Abrir un archivo
-        <input type="file" id="project-file" accept="application/json,.json" class="visually-hidden" />
-      </label>
-      <p class="hint">
-        Mejor de frente y con la pared del fondo a la vista. La foto no sale de tu navegador.
-      </p>
-      <p class="hint">
+      </details>
+      <details>
+        <summary>Más formas de empezar</summary>
+        <div class="tab">
+          <button type="button" id="start-salon" class="button">Salón con objetos escaneados (11 MB)</button>
+          <label class="button">
+            Abrir un archivo guardado
+            <input type="file" id="project-file" accept="application/json,.json" class="visually-hidden" />
+          </label>
+          <p class="hint">La foto sale mejor de frente, con la pared del fondo y el suelo a la vista.</p>
+        </div>
+      </details>
+      <p class="hint legal">
         © 2026 Diego Trigo Iglesias. Todos los derechos reservados.
         <a href="legal.html" target="_blank" rel="noopener">Aviso legal y privacidad</a> ·
         <a href="third-party.txt" target="_blank" rel="noopener">Material de terceros</a> ·
@@ -319,9 +339,18 @@
           >Código</a
         >
       </p>
-      <p class="error" id="start-error" role="alert"></p>
-      <form method="dialog"><button class="button quiet" id="start-close">Cerrar</button></form>
     </dialog>
+
+    <section id="demo" aria-label="Demostración">
+      <p id="demo-text" aria-live="polite"></p>
+      <div class="demo-bar">
+        <button type="button" id="demo-play">
+          <svg class="icon is-play" aria-hidden="true"><use href="#i-play" /></svg>
+          <svg class="icon is-pause" aria-hidden="true"><use href="#i-pause" /></svg>
+        </button>
+        <div id="demo-steps"></div>
+      </div>
+    </section>
 
     <dialog id="photo" class="wide" aria-labelledby="photo-title">
       <h2 id="photo-title">Ajusta la foto</h2>
