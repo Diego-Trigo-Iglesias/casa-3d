@@ -20,29 +20,28 @@ const KIND = "casa-3d:copia";
 
 export const NAME_LIMIT = 60;
 
-/** Opens designs of any version. */
-export const openDesign = (value: unknown): Design | null => {
+/** Opens designs of any version. `repair` leaves damaged pieces out instead of refusing the design. */
+export const openDesign = (value: unknown, repair = false): Design | null => {
   if (!isRecord(value) || !isRecord(value.room)) return null;
   if (value.version === 1) {
     // One colour for the back wall and another for the rest.
     const { accent, walls, ...room } = value.room;
-    return openDesign({
-      ...value,
-      version: 2,
-      room: { ...room, walls: { ...paintAll(walls as string), back: accent } },
-    });
+    return openDesign(
+      { ...value, version: 2, room: { ...room, walls: { ...paintAll(walls as string), back: accent } } },
+      repair,
+    );
   }
-  if (value.version !== 2 || !Array.isArray(value.items)) return checkDesign(value);
+  if (value.version !== 2 || !Array.isArray(value.items)) return checkDesign(value, repair);
   // The only window was part of the room.
   const { window = "left", ...room } = value.room;
   if (!Object.hasOwn(WALL_YAWS, window as string)) return null;
   const items = [...(value.items as unknown[]), ...usualWindow(room as unknown as RoomSpec, window as Wall)];
-  return checkDesign({ ...value, version: 3, room, items });
+  return checkDesign({ ...value, version: 3, room, items }, repair);
 };
 
-export const checkRoom = (value: unknown): SavedRoom | null => {
+export const checkRoom = (value: unknown, repair = false): SavedRoom | null => {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.name !== "string") return null;
-  const design = openDesign(value.design);
+  const design = openDesign(value.design, repair);
   if (!design) return null;
   const changed = typeof value.changed === "number" ? value.changed : 0;
   return { id: value.id, name: value.name.slice(0, NAME_LIMIT), changed, design };
