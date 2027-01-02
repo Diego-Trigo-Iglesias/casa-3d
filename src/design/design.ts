@@ -222,8 +222,12 @@ const isPhoto = (value: unknown) =>
   [value.camera, value.ahead, value.up].every(isVec3) &&
   inRange(value.fov, [5, 150]);
 
-/** Projects come from files and from the browser storage: nothing in them is taken for granted. */
-export const checkDesign = (value: unknown): Design | null => {
+/**
+ * Projects come from files and from the browser storage: nothing in them is taken for granted.
+ * A file or a link with a damaged piece is refused whole. With `repair`, for the rooms this browser keeps,
+ * that piece is left out instead: otherwise a change of the catalogue would make whole rooms disappear.
+ */
+export const checkDesign = (value: unknown, repair = false): Design | null => {
   if (!isRecord(value) || value.version !== 3 || !isRecord(value.room) || !Array.isArray(value.items))
     return null;
   const { room, items } = value;
@@ -245,9 +249,11 @@ export const checkDesign = (value: unknown): Design | null => {
         Object.entries(room.inks).every(([wall, ink]) => WALLS.includes(wall as Wall) && isColor(ink)))) &&
     isKeyOf(room.floor, FLOORS);
   if (value.photo !== undefined && !isPhoto(value.photo)) return null;
-  if (!isRoom || items.length > MAX_ITEMS || !items.every(isItem)) return null;
-  if (new Set(items.map(({ uid }) => uid)).size !== items.length) return null;
-  return value as unknown as Design;
+  if (!isRoom || items.length > MAX_ITEMS) return null;
+  const uids = new Set<string>();
+  const sound = items.filter((item) => isItem(item) && !uids.has(item.uid) && uids.add(item.uid));
+  if (sound.length !== items.length && !repair) return null;
+  return (repair ? { ...value, items: sound } : value) as unknown as Design;
 };
 
 /** Something the person created from a photo, kept to use it in any room. */

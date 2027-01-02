@@ -187,6 +187,16 @@ describe("mis artículos", () => {
     expect(freeName("Salón", ["Salón", "Salón 2"])).toBe("Salón 3");
     expect(freeName("Salón", ["Cocina"])).toBe("Salón");
   });
+
+  it("en una habitación guardada, una pieza que deja de valer no se lleva las demás", () => {
+    const damaged = structuredClone(salon);
+    damaged.items[0]!.id = "ya-no-existe";
+    damaged.items[2]!.uid = damaged.items[1]!.uid;
+    // A file or a link is still refused whole.
+    expect(checkRoom({ id: "a", name: "Salón", design: damaged })).toBeNull();
+    const kept = checkRoom({ id: "a", name: "Salón", design: damaged }, true)!.design.items;
+    expect(kept).toEqual([salon.items[1]!, ...salon.items.slice(3)]);
+  });
 });
 
 describe("colocación", () => {

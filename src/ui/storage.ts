@@ -1,5 +1,6 @@
 import { checkArticles, checkRoom } from "../design/backup";
 import type { SavedRoom } from "../design/backup";
+import { isArticle } from "../design/design";
 import type { Article } from "../design/design";
 
 /** Where the rooms were kept before, with space for only a few photos. */
@@ -51,9 +52,15 @@ const migrate = async () => {
     // What is damaged stays where it was.
     if (old) localStorage.removeItem(OLD_ROOM);
   }
-  if (articles) {
-    await writeArticles([...checkArticles(readJson(articles)), ...(await readArticles())]);
-    localStorage.removeItem(OLD_ARTICLES);
+  const old = articles && readJson(articles);
+  // A text that is not even a list stays where it was.
+  if (Array.isArray(old)) {
+    const kept = checkArticles(old);
+    if (kept.length) await writeArticles([...kept, ...(await readArticles())]);
+    // What is damaged stays there, and only that, so that nothing is moved twice.
+    const damaged = old.filter((article) => !isArticle(article));
+    if (damaged.length) localStorage.setItem(OLD_ARTICLES, JSON.stringify(damaged));
+    else localStorage.removeItem(OLD_ARTICLES);
   }
 };
 const readJson = (text: string): unknown => {
@@ -67,7 +74,7 @@ const readJson = (text: string): unknown => {
 /** Rooms of this browser, the last one changed first. Throws when the browser does not let anything be kept. */
 export const readRooms = async (): Promise<SavedRoom[]> => {
   await migrate();
-  const rooms = (await readAll(ROOMS!)).map(checkRoom).filter((room) => room !== null);
+  const rooms = (await readAll(ROOMS!)).map((room) => checkRoom(room, true)).filter((room) => room !== null);
   return rooms.sort((a, b) => b.changed - a.changed);
 };
 export const writeRoom = (room: SavedRoom) => change(ROOMS!, (store) => store.put(room));
