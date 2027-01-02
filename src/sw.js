@@ -1,4 +1,4 @@
-/* global FILES, PAGE_VERSION, EXTRAS_VERSION */
+/* global FILES, PAGE_VERSION, EXTRAS_VERSION, HEAVY_VERSION */
 /**
  * Keeps the page to work without connection. The build writes above the files and their versions.
  * What the page needs to start is kept from the first visit, and the rest (detector, models and
@@ -6,7 +6,13 @@
  */
 const PAGE = `casa-3d:page:${PAGE_VERSION}`;
 const EXTRAS = `casa-3d:extras:${EXTRAS_VERSION}`;
+const HEAVY = `casa-3d:heavy:${HEAVY_VERSION}`;
 const { scope } = self.registration;
+/**
+ * The detector, the models and the files with a version in their name are 50 MB. They are kept apart, so
+ * that a new thumbnail does not make anyone download them again.
+ */
+const cacheFor = (url) => (/^(assets|detector|models)\//.test(url.slice(scope.length)) ? HEAVY : EXTRAS);
 const known = new Set([scope, ...FILES.map((file) => new URL(file, scope).href)]);
 
 /**
@@ -28,11 +34,22 @@ addEventListener("install", (event) => {
 addEventListener("activate", (event) => {
   const clean = async () => {
     const isStuck = await hasStuckVersion();
-    for (const name of await caches.keys()) if (![PAGE, EXTRAS].includes(name)) await caches.delete(name);
+    for (const name of await caches.keys())
+      if (![PAGE, EXTRAS, HEAVY].includes(name)) await caches.delete(name);
+    const [extras, heavy] = [await caches.open(EXTRAS), await caches.open(HEAVY)];
+    // Earlier versions kept everything together: what is heavy moves, so that it is not downloaded again.
+    for (const request of await extras.keys()) {
+      if (cacheFor(request.url) !== HEAVY) continue;
+      // Without space for a second copy it stays where it was, and is still found there.
+      const moved = await heavy.put(request, await extras.match(request)).then(
+        () => true,
+        () => false,
+      );
+      if (moved) await extras.delete(request);
+    }
     // Files with a version in their name that are no longer part of the page.
-    const extras = await caches.open(EXTRAS);
-    for (const { url } of await extras.keys())
-      if (url.includes("/assets/") && !known.has(url)) await extras.delete(url);
+    for (const { url } of await heavy.keys())
+      if (url.includes("/assets/") && !known.has(url)) await heavy.delete(url);
     // Not awaited: the new page waits for this to end.
     if (isStuck)
       for (const tab of await clients.matchAll({ type: "window" })) tab.navigate(tab.url).catch(() => {});
@@ -64,7 +81,8 @@ const answer = async (request) => {
   const kept = await caches.match(isPage ? scope : request);
   if (kept) return isolate(kept);
   const response = await fetch(request);
-  if (response.status === 200) await (await caches.open(EXTRAS)).put(request, response.clone());
+  if (response.status === 200)
+    await (await caches.open(cacheFor(request.url))).put(request, response.clone());
   return isolate(response);
 };
 

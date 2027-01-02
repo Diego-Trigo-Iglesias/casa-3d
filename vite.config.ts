@@ -9,12 +9,13 @@ const digest = (parts: (string | Uint8Array)[]) => {
   for (const part of parts) hash.update(part);
   return hash.digest("hex").slice(0, 12);
 };
-/** Changes with any file of `public`, whose names have no version. */
-const digestPublic = () =>
+/** Changes with any file of `public`, whose names have no version. `only` leaves the rest out. */
+const digestPublic = (only = /./) =>
   digest(
     readdirSync("public", { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map(({ parentPath, name }) => join(parentPath, name))
+      .filter((file) => only.test(file))
       .sort()
       .flatMap((file) => [file, readFileSync(file)]),
   );
@@ -31,6 +32,7 @@ const offline = (): Plugin => ({
       FILES: files,
       PAGE_VERSION: digest([files.join(), page?.type === "asset" ? page.source : ""]),
       EXTRAS_VERSION: digestPublic(),
+      HEAVY_VERSION: digestPublic(/^public[\\/](detector|models)[\\/]/),
     };
     const constants = Object.entries(values).map(
       ([name, value]) => `const ${name} = ${JSON.stringify(value)};\n`,
