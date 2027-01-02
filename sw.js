@@ -1,5 +1,5 @@
-const FILES = ["assets/index-D5iRHemP.js","assets/ar-CWUIcI_X.js","assets/share-Oym-Gd7W.js","assets/detector.worker-DZ5J8KAs.js","assets/index-C5Rk5qBg.css","assets/ort-wasm-simd-threaded-qh98TCA_.wasm"];
-const PAGE_VERSION = "c2baa31f1a54";
+const FILES = ["assets/index-z36XEzDt.js","assets/ar-Cz5UCEkr.js","assets/share-DrcNIOtq.js","assets/detector.worker-DZ5J8KAs.js","assets/index-C5Rk5qBg.css","assets/ort-wasm-simd-threaded-qh98TCA_.wasm"];
+const PAGE_VERSION = "d0f56b6983a5";
 const EXTRAS_VERSION = "fda5a40f119e";
 /* global FILES, PAGE_VERSION, EXTRAS_VERSION */
 /**
