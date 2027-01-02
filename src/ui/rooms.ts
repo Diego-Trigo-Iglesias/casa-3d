@@ -14,6 +14,9 @@ export const createRooms = (notify: (text: string) => void) => {
   /** Null while an example is only being looked at. */
   let current: SavedRoom | null = null;
   let onOpen: (room: SavedRoom) => void = () => {};
+  let onOutside: (room: SavedRoom) => void = () => {};
+  /** Tells the other tabs which room has changed: with an old copy, their next change would undo this one. */
+  const channel = new BroadcastChannel("casa-3d:salas");
   const choose = (room: SavedRoom | null) => {
     current = room;
     nameInput.value = room?.name ?? "";
@@ -23,6 +26,7 @@ export const createRooms = (notify: (text: string) => void) => {
   const write = async (room: SavedRoom) => {
     try {
       await writeRoom(room);
+      channel.postMessage(room.id);
     } catch (error) {
       console.warn("[casa-3d] No se guardó la habitación", error);
       notify(NOT_KEPT);
@@ -51,6 +55,7 @@ export const createRooms = (notify: (text: string) => void) => {
     } catch {
       return notify("No se pudo quitar la habitación de este navegador.");
     }
+    channel.postMessage(id);
     rooms = rooms.filter((room) => room.id !== id);
     if (current?.id === id) choose(null);
     refresh();
@@ -87,6 +92,20 @@ export const createRooms = (notify: (text: string) => void) => {
     );
   };
 
+  channel.addEventListener("message", async ({ data: id }) => {
+    try {
+      rooms = await readRooms();
+    } catch {
+      return;
+    }
+    if (current?.id === id) {
+      // Removed in the other tab: what is on screen stays, and the next change keeps it as a new room.
+      choose(rooms.find((room) => room.id === id) ?? null);
+      if (current) onOutside(current);
+    }
+    refresh();
+  });
+
   nameInput.addEventListener("change", () => {
     const name = nameInput.value.trim();
     if (current && name) void keep({ ...current, name });
@@ -109,6 +128,8 @@ export const createRooms = (notify: (text: string) => void) => {
     all: () => rooms,
     name: () => current?.name ?? "Mi habitación",
     onOpen: (open: typeof onOpen) => (onOpen = open),
+    /** The open room has been changed in another tab. */
+    onOutside: (show: typeof onOutside) => (onOutside = show),
     refresh,
     /** Keeps the change in the open room, or in a new one with this name. */
     save: (design: Design, name = "Mi habitación") => {

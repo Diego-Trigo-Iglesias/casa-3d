@@ -168,6 +168,10 @@ const begin = (design: Design, name?: string) => {
   enter(apart);
 };
 rooms.onOpen(({ design }) => enter(design));
+rooms.onOutside(({ design }) => {
+  history = openHistory(design);
+  void render();
+});
 
 const openPhoto = createPhotoAssistant((design) => begin(design));
 
